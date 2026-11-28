@@ -188,6 +188,14 @@ impl GraphValueType for ComputedPenInputValueType {
     ) -> Result<Self::ValueType> {
         Ok(Self::ValueType::deserialize(value)?)
     }
+
+    fn serialize_metadata(&self, _metadata: &Self::MetadataType) -> Result<toml::Value> {
+        Ok(toml::Value::Table(Default::default()))
+    }
+
+    fn deserialize_metadata(&self, _value: toml::Value) -> Result<Self::MetadataType> {
+        Ok(())
+    }
 }
 
 struct BrushNodeShaderBody {

@@ -99,3 +99,134 @@ fn push_buffer_binding<'a>(
     let bindings = bindings.extend_with_indices(((binding, value.as_entire_binding()),));
     Ok((binding + 1, bindings))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use lapiz_image::texel::TexelType;
+
+    use crate::shader_graph::{
+        builtin::types::{
+            atomic::{ArrayAtomicI32Type, ArrayAtomicU32Type, AtomicI32Type, AtomicU32Type},
+            compound::{ColorType, RectType},
+            handle::{ArrayType, LayerType, TextureType},
+            primitive::{BoolType, F32Metadata, F32Type, I32Metadata, I32Type, U32Type},
+            vector::{ComponentMetadata, Vec2FType, Vec3IType, Vec4UType},
+        },
+        graph::slot::GraphValueType,
+    };
+
+    fn assert_unit_metadata_roundtrip(ty: &impl GraphValueType<MetadataType = ()>) {
+        let serialized = ty.serialize_metadata(&()).unwrap();
+        ty.deserialize_metadata(serialized).unwrap();
+    }
+
+    #[test]
+    fn unit_metadata_roundtrips() {
+        assert_unit_metadata_roundtrip(&BoolType);
+        assert_unit_metadata_roundtrip(&AtomicI32Type);
+        assert_unit_metadata_roundtrip(&AtomicU32Type);
+        assert_unit_metadata_roundtrip(&ArrayAtomicI32Type { len: 4 });
+        assert_unit_metadata_roundtrip(&ArrayAtomicU32Type { len: 4 });
+        assert_unit_metadata_roundtrip(&TextureType::default());
+        assert_unit_metadata_roundtrip(&LayerType {
+            texel_type: TexelType::RGBA8,
+        });
+        assert_unit_metadata_roundtrip(&ArrayType {
+            element_type: Arc::new(F32Type),
+            len: 2,
+        });
+    }
+
+    #[test]
+    fn component_metadata_roundtrips_and_validates_length() {
+        let metadata = ComponentMetadata {
+            components: [
+                F32Metadata {
+                    min: -10.0,
+                    max: 10.0,
+                    step: 0.5,
+                    logarithmic: true,
+                    allow_beyond_range: false,
+                },
+                F32Metadata {
+                    min: 0.0,
+                    max: 2.0,
+                    step: 0.05,
+                    logarithmic: false,
+                    allow_beyond_range: true,
+                },
+            ],
+            edit_together: true,
+        };
+
+        let serialized = Vec2FType.serialize_metadata(&metadata).unwrap();
+        let deserialized = Vec2FType.deserialize_metadata(serialized).unwrap();
+        assert_eq!(deserialized.edit_together, metadata.edit_together);
+        for (actual, expected) in deserialized.components.iter().zip(&metadata.components) {
+            assert_eq!(actual.min, expected.min);
+            assert_eq!(actual.max, expected.max);
+            assert_eq!(actual.step, expected.step);
+            assert_eq!(actual.logarithmic, expected.logarithmic);
+            assert_eq!(actual.allow_beyond_range, expected.allow_beyond_range);
+        }
+
+        let vec3_meta = ComponentMetadata {
+            components: [
+                I32Metadata {
+                    min: -5,
+                    max: 5,
+                    step: 1,
+                    logarithmic: false,
+                    allow_beyond_range: false,
+                },
+                I32Metadata::default(),
+                I32Metadata {
+                    min: 0,
+                    max: 255,
+                    step: 2,
+                    logarithmic: true,
+                    allow_beyond_range: true,
+                },
+            ],
+            edit_together: false,
+        };
+        let vec3_serialized = Vec3IType.serialize_metadata(&vec3_meta).unwrap();
+        let vec3_deserialized = Vec3IType.deserialize_metadata(vec3_serialized).unwrap();
+        assert_eq!(vec3_deserialized.components[0].min, -5);
+        assert_eq!(vec3_deserialized.components[2].step, 2);
+
+        for ty_result in [
+            Vec4UType
+                .serialize_metadata(&Vec4UType.default_metadata())
+                .and_then(|v| Vec4UType.deserialize_metadata(v))
+                .map(|_| ()),
+            ColorType
+                .serialize_metadata(&ColorType.default_metadata())
+                .and_then(|v| ColorType.deserialize_metadata(v))
+                .map(|_| ()),
+            RectType
+                .serialize_metadata(&RectType.default_metadata())
+                .and_then(|v| RectType.deserialize_metadata(v))
+                .map(|_| ()),
+        ] {
+            ty_result.unwrap();
+        }
+
+        let wrong_len = ColorType
+            .serialize_metadata(&ColorType.default_metadata())
+            .unwrap();
+        assert!(Vec2FType.deserialize_metadata(wrong_len).is_err());
+
+        let scalar_meta = I32Type.default_metadata();
+        let scalar_serialized = I32Type.serialize_metadata(&scalar_meta).unwrap();
+        let scalar_deserialized = I32Type.deserialize_metadata(scalar_serialized).unwrap();
+        assert_eq!(scalar_deserialized.min, scalar_meta.min);
+
+        let u32_meta = U32Type.default_metadata();
+        let u32_serialized = U32Type.serialize_metadata(&u32_meta).unwrap();
+        let u32_deserialized = U32Type.deserialize_metadata(u32_serialized).unwrap();
+        assert_eq!(u32_deserialized.max, u32_meta.max);
+    }
+}

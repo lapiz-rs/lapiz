@@ -231,6 +231,14 @@ impl GraphValueType for TextureType {
         })
     }
 
+    fn serialize_metadata(&self, _metadata: &Self::MetadataType) -> Result<toml::Value> {
+        Ok(toml::Value::Table(Default::default()))
+    }
+
+    fn deserialize_metadata(&self, _value: toml::Value) -> Result<Self::MetadataType> {
+        Ok(())
+    }
+
     fn default_literal(&self) -> Self::ValueType {
         TextureReference::NULL
     }
@@ -663,6 +671,14 @@ impl GraphValueType for LayerType {
         Ok(LayerReference)
     }
 
+    fn serialize_metadata(&self, _metadata: &Self::MetadataType) -> Result<toml::Value> {
+        Ok(toml::Value::Table(Default::default()))
+    }
+
+    fn deserialize_metadata(&self, _value: toml::Value) -> Result<Self::MetadataType> {
+        Ok(())
+    }
+
     fn generate_extra_shader_body(&self, stage: GraphShaderStage, name: &str) -> Option<String> {
         let load = Ident::new(layer_load_ident(name));
         let store = Ident::new(layer_store_ident(name));
@@ -1076,5 +1092,13 @@ impl GraphValueType for ArrayType {
             })
             .collect::<Result<_>>()?;
         Ok(ArrayLiteral { elements })
+    }
+
+    fn serialize_metadata(&self, _metadata: &Self::MetadataType) -> Result<toml::Value> {
+        Ok(toml::Value::Table(Default::default()))
+    }
+
+    fn deserialize_metadata(&self, _value: toml::Value) -> Result<Self::MetadataType> {
+        Ok(())
     }
 }

@@ -142,6 +142,14 @@ impl GraphValueType for ColorType {
     ) -> Result<Self::ValueType> {
         Ok(Self::ValueType::deserialize(value)?)
     }
+
+    fn serialize_metadata(&self, metadata: &Self::MetadataType) -> Result<toml::Value> {
+        Ok(toml::Value::try_from(metadata)?)
+    }
+
+    fn deserialize_metadata(&self, value: toml::Value) -> Result<Self::MetadataType> {
+        Ok(Self::MetadataType::deserialize(value)?)
+    }
 }
 
 /// Shader graph value type representing a 2D axis-aligned bounding rectangle (`render::math::Rect`).
@@ -267,5 +275,13 @@ impl GraphValueType for RectType {
         _assets: &AssetRegistry,
     ) -> Result<Self::ValueType> {
         Ok(Self::ValueType::deserialize(value)?)
+    }
+
+    fn serialize_metadata(&self, metadata: &Self::MetadataType) -> Result<toml::Value> {
+        Ok(toml::Value::try_from(metadata)?)
+    }
+
+    fn deserialize_metadata(&self, value: toml::Value) -> Result<Self::MetadataType> {
+        Ok(Self::MetadataType::deserialize(value)?)
     }
 }

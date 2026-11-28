@@ -299,6 +299,8 @@ pub trait GraphValueType: Send + Sync + 'static + DynClone {
         deserializer: toml::Value,
         assets: &AssetRegistry,
     ) -> Result<Self::ValueType>;
+    fn serialize_metadata(&self, metadata: &Self::MetadataType) -> Result<toml::Value>;
+    fn deserialize_metadata(&self, deserializer: toml::Value) -> Result<Self::MetadataType>;
 }
 
 /// Marker trait for cloneable, downcastable UI messages that update a [`GraphValueType`]'s literal value.
@@ -419,6 +421,11 @@ pub trait ErasedGraphValueType: Send + Sync + 'static + DynClone + Downcast {
         deserializer: toml::Value,
         assets: &AssetRegistry,
     ) -> Result<Box<dyn GraphLiteralValue>>;
+    fn serialize_metadata(&self, metadata: &dyn GraphLiteralMetadata) -> Result<toml::Value>;
+    fn deserialize_metadata(
+        &self,
+        deserializer: toml::Value,
+    ) -> Result<Box<dyn GraphLiteralMetadata>>;
 }
 
 downcast_rs::impl_downcast!(ErasedGraphValueType);
@@ -622,5 +629,20 @@ impl<T: GraphValueType> ErasedGraphValueType for T {
         assets: &AssetRegistry,
     ) -> Result<Box<dyn GraphLiteralValue>> {
         Ok(Box::new(self.deserialize_literal(deserializer, assets)?))
+    }
+
+    fn serialize_metadata(&self, metadata: &dyn GraphLiteralMetadata) -> Result<toml::Value> {
+        self.serialize_metadata(
+            metadata
+                .downcast_ref::<T::MetadataType>()
+                .expect("failed to downcast graph literal metadata"),
+        )
+    }
+
+    fn deserialize_metadata(
+        &self,
+        deserializer: toml::Value,
+    ) -> Result<Box<dyn GraphLiteralMetadata>> {
+        Ok(Box::new(self.deserialize_metadata(deserializer)?))
     }
 }

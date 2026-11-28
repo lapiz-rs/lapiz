@@ -13,7 +13,7 @@ use lapiz_widgets::{
     checkbox, context_menu, label, menu, menu::Menu, row, spin_box, spin_slider,
     spin_slider::SliderScale,
 };
-use serde::Deserialize as _;
+use serde::{Deserialize, Serialize};
 use wesl::syntax::{
     AssignmentOperator, AssignmentStatement, Attribute, BinaryExpression, BinaryOperator,
     CompoundStatement, Declaration, DeclarationKind, Expression, FunctionCall, Ident,
@@ -145,7 +145,7 @@ macro_rules! scalar_metadata_editor {
     };
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct F32Metadata {
     pub min: f32,
     pub max: f32,
@@ -330,11 +330,19 @@ impl GraphValueType for F32Type {
     ) -> Result<Self::ValueType> {
         Ok(Self::ValueType::deserialize(value)?)
     }
+
+    fn serialize_metadata(&self, metadata: &Self::MetadataType) -> Result<toml::Value> {
+        Ok(toml::Value::try_from(metadata)?)
+    }
+
+    fn deserialize_metadata(&self, value: toml::Value) -> Result<Self::MetadataType> {
+        Ok(Self::MetadataType::deserialize(value)?)
+    }
 }
 
 macro_rules! integer_metadata {
     ($metadata:ident, $message:ident, $value:ty, $min:expr, $max:expr) => {
-        #[derive(Clone)]
+        #[derive(Clone, Serialize, Deserialize)]
         pub struct $metadata {
             pub min: $value,
             pub max: $value,
@@ -520,6 +528,14 @@ impl GraphValueType for I32Type {
     ) -> Result<Self::ValueType> {
         Ok(Self::ValueType::deserialize(value)?)
     }
+
+    fn serialize_metadata(&self, metadata: &Self::MetadataType) -> Result<toml::Value> {
+        Ok(toml::Value::try_from(metadata)?)
+    }
+
+    fn deserialize_metadata(&self, value: toml::Value) -> Result<Self::MetadataType> {
+        Ok(Self::MetadataType::deserialize(value)?)
+    }
 }
 
 /// Shader graph value type representing a 32-bit unsigned integer scalar (`u32`).
@@ -617,6 +633,14 @@ impl GraphValueType for U32Type {
         _assets: &AssetRegistry,
     ) -> Result<Self::ValueType> {
         Ok(Self::ValueType::deserialize(value)?)
+    }
+
+    fn serialize_metadata(&self, metadata: &Self::MetadataType) -> Result<toml::Value> {
+        Ok(toml::Value::try_from(metadata)?)
+    }
+
+    fn deserialize_metadata(&self, value: toml::Value) -> Result<Self::MetadataType> {
+        Ok(Self::MetadataType::deserialize(value)?)
     }
 }
 
@@ -756,5 +780,13 @@ impl GraphValueType for BoolType {
         _assets: &AssetRegistry,
     ) -> Result<Self::ValueType> {
         Ok(Self::ValueType::deserialize(value)?)
+    }
+
+    fn serialize_metadata(&self, _metadata: &Self::MetadataType) -> Result<toml::Value> {
+        Ok(toml::Value::Table(Default::default()))
+    }
+
+    fn deserialize_metadata(&self, _value: toml::Value) -> Result<Self::MetadataType> {
+        Ok(())
     }
 }

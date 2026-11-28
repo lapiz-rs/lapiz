@@ -176,6 +176,14 @@ macro_rules! atomic_type {
             ) -> Result<Self::ValueType> {
                 Ok(Self::ValueType::deserialize(value)?)
             }
+
+            fn serialize_metadata(&self, _metadata: &Self::MetadataType) -> Result<toml::Value> {
+                Ok(toml::Value::Table(Default::default()))
+            }
+
+            fn deserialize_metadata(&self, _value: toml::Value) -> Result<Self::MetadataType> {
+                Ok(())
+            }
         }
     };
 }
@@ -328,6 +336,14 @@ macro_rules! atomic_array_type {
                 _assets: &lapiz_assets::store::AssetRegistry,
             ) -> Result<Self::ValueType> {
                 Ok(Self::ValueType::deserialize(value)?)
+            }
+
+            fn serialize_metadata(&self, _metadata: &Self::MetadataType) -> Result<toml::Value> {
+                Ok(toml::Value::Table(Default::default()))
+            }
+
+            fn deserialize_metadata(&self, _value: toml::Value) -> Result<Self::MetadataType> {
+                Ok(())
             }
         }
     };
