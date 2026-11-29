@@ -18,7 +18,7 @@ use parse_display::Display;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::tool::manifest::{ToolBinding, ToolBindingManifest, ToolBindingManifestConfig};
+use crate::{CanvasId, tool::manifest::{ToolBinding, ToolBindingManifest, ToolBindingManifestConfig}};
 
 pub mod manifest;
 
@@ -685,7 +685,7 @@ impl ToolProxy {
 /// Global collection mapping canvas [`Uuid`]s to their respective [`ToolProxy`] instances.
 #[derive(Default, Deref, DerefMut)]
 pub struct ToolProxies {
-    proxies: HashMap<Uuid, ToolProxy>,
+    proxies: HashMap<CanvasId, ToolProxy>,
 }
 
 impl Global for ToolProxies {}

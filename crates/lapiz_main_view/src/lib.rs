@@ -526,9 +526,7 @@ impl WindowView for MainView {
                 log::info!("Canvas created: {}", e.id);
 
                 let tool_proxy = ToolProxy::new(globals.global::<ToolFunctionRegistry>());
-                globals
-                    .global_mut::<ToolProxies>()
-                    .insert(*e.id, tool_proxy);
+                globals.global_mut::<ToolProxies>().insert(e.id, tool_proxy);
                 let (undo_stack, undo_stack_task) = UndoStack::new(*e.id, 200);
                 globals.global_mut::<UndoStacks>().insert(*e.id, undo_stack);
 
