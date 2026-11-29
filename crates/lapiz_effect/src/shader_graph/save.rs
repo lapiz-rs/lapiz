@@ -184,6 +184,15 @@ impl Graph {
                     }
                 };
 
+                let literal_metadata =
+                    match value_type_obj.deserialize_metadata(slot.metadata.clone()) {
+                        Ok(metadata) => metadata,
+                        Err(e) => {
+                            errs.push(GraphDeserializeError::LiteralDeserializeError(e));
+                            continue 'node_loop;
+                        }
+                    };
+
                 node_inputs.insert(
                     id,
                     GraphInputSlotData {
@@ -191,7 +200,7 @@ impl Graph {
                         name: default.name,
                         data: GraphLiteral::new_boxed(
                             literal_value,
-                            value_type_obj.default_metadata(),
+                            literal_metadata,
                             value_type_obj.clone(),
                         ),
                         connected: slot.connected,
@@ -308,6 +317,7 @@ impl Graph {
                                 .data
                                 .ty()
                                 .serialize_literal(slot.data.value(), &self.resources.assets)?,
+                            metadata: slot.data.ty().serialize_metadata(slot.data.metadata())?,
                         },
                     );
 
@@ -377,6 +387,7 @@ pub struct SerializableNodeData {
 pub struct SerializableInputSlotData {
     pub connected: Option<GraphOutputSlotId>,
     pub data: toml::Value,
+    pub metadata: toml::Value,
 }
 
 /// Marker DTO representing an output slot entry in a [`SerializableGraph`].
