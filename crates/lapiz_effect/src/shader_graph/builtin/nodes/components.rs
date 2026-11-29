@@ -1,3 +1,4 @@
+use glam::{Vec2, Vec4};
 use lapiz_effect_derive::stateless;
 use wesl::syntax::{
     Declaration, DeclarationKind, Expression, FunctionCall, Ident, NamedComponentExpression, Span,
@@ -8,7 +9,11 @@ use wesl_quote::quote_statement;
 use crate::{
     random_oklch_hue_chroma,
     shader_graph::{
-        builtin::types::{compound::ColorType, primitive::F32Type, vector::Vec2FType},
+        builtin::types::{
+            compound::{ColorMetadata, ColorType},
+            primitive::{F32Metadata, F32Type},
+            vector::{ComponentMetadata, Vec2FType},
+        },
         graph::{
             node::{
                 GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
@@ -34,7 +39,11 @@ impl StatelessCommonGraphNode for SplitComponentsNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
-        vec![GraphDefaultInputSlot::new::<Vec2FType>("vector".into())]
+        vec![GraphDefaultInputSlot::new::<Vec2FType>(
+            "vector".into(),
+            Vec2::ZERO,
+            ComponentMetadata::new(F32Metadata::new(-1.0, 1.0).allow_beyond_range()),
+        )]
     }
 
     fn create_outputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultOutputSlot> {
@@ -75,9 +84,10 @@ impl StatelessCommonGraphNode for CombineComponentsNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
+        let metadata = F32Metadata::new(-1.0, 1.0).allow_beyond_range();
         vec![
-            GraphDefaultInputSlot::new::<F32Type>("x".into()),
-            GraphDefaultInputSlot::new::<F32Type>("y".into()),
+            GraphDefaultInputSlot::new::<F32Type>("x".into(), 0.0, metadata.clone()),
+            GraphDefaultInputSlot::new::<F32Type>("y".into(), 0.0, metadata),
         ]
     }
 
@@ -116,10 +126,10 @@ impl StatelessCommonGraphNode for CombineColorComponentsNode {
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
         vec![
-            GraphDefaultInputSlot::new::<F32Type>("r".into()),
-            GraphDefaultInputSlot::new::<F32Type>("g".into()),
-            GraphDefaultInputSlot::new::<F32Type>("b".into()),
-            GraphDefaultInputSlot::new::<F32Type>("a".into()),
+            GraphDefaultInputSlot::new::<F32Type>("r".into(), 0.0, F32Metadata::zero_to_one()),
+            GraphDefaultInputSlot::new::<F32Type>("g".into(), 0.0, F32Metadata::zero_to_one()),
+            GraphDefaultInputSlot::new::<F32Type>("b".into(), 0.0, F32Metadata::zero_to_one()),
+            GraphDefaultInputSlot::new::<F32Type>("a".into(), 1.0, F32Metadata::zero_to_one()),
         ]
     }
 
@@ -159,7 +169,11 @@ impl StatelessCommonGraphNode for SplitColorComponentsNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
-        vec![GraphDefaultInputSlot::new::<ColorType>("color".into())]
+        vec![GraphDefaultInputSlot::new::<ColorType>(
+            "color".into(),
+            Vec4::new(0.0, 0.0, 0.0, 1.0),
+            ColorMetadata::new(F32Metadata::zero_to_one()),
+        )]
     }
 
     fn create_outputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultOutputSlot> {

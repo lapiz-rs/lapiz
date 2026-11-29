@@ -31,7 +31,7 @@ use crate::{
     random_oklch_hue_chroma,
     shader_graph::{
         GraphElement,
-        builtin::types::primitive::I32Type,
+        builtin::types::primitive::{I32Metadata, I32Type},
         graph::{
             Graph, GraphResources, GraphVarIdentGenerator,
             node::{
@@ -484,7 +484,7 @@ impl GraphNode for RepeatOutputNode {
         let Some(local) = state.variable.as_ref().and_then(|id| locals.get(id)) else {
             return Vec::new();
         };
-        vec![GraphDefaultInputSlot::new_boxed(
+        vec![GraphDefaultInputSlot::new_boxed_default(
             format!("{} Next", local.name),
             local.ty.clone(),
         )]
@@ -726,11 +726,15 @@ impl GraphNode for RepeatNode {
         state: &Self::State,
         _ctx: GraphNodeCreateSlotsContext<'_>,
     ) -> Vec<GraphDefaultInputSlot> {
-        iter::once(GraphDefaultInputSlot::new::<I32Type>("iterations".into()))
-            .chain(state.locals.lock().values().map(|local| {
-                GraphDefaultInputSlot::new_boxed(format!("{} In", local.name), local.ty.clone())
-            }))
-            .collect()
+        iter::once(GraphDefaultInputSlot::new::<I32Type>(
+            "iterations".into(),
+            1,
+            I32Metadata::new(0, 64).allow_beyond_range(),
+        ))
+        .chain(state.locals.lock().values().map(|local| {
+            GraphDefaultInputSlot::new_boxed_default(format!("{} In", local.name), local.ty.clone())
+        }))
+        .collect()
     }
 
     fn create_outputs(

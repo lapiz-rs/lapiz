@@ -1,12 +1,14 @@
 use std::{
     collections::BTreeMap,
     convert::identity,
+    f32::consts::PI,
     fmt,
     sync::{Arc, LazyLock},
 };
 
 use anyhow::{Context as _, Result, bail};
-use glam::Vec4;
+use bevy_math::Rect;
+use glam::{Vec2, Vec4};
 use iced_core::widget::Void;
 use lapiz_assets::store::AssetRegistry;
 use lapiz_effect::{
@@ -19,11 +21,11 @@ use lapiz_effect::{
             builtin_nodes, builtin_types,
             nodes::pass_io::PassInputNode,
             types::{
-                compound::{ColorType, RectType},
+                compound::{ColorMetadata, ColorType, RectMetadata, RectType},
                 handle::LayerType,
                 layer_load_ident,
-                primitive::{F32Type, I32Type, U32Type},
-                vector::Vec2FType,
+                primitive::{F32Metadata, F32Type, I32Type, U32Type},
+                vector::{ComponentMetadata, Vec2FType},
             },
         },
         graph::{
@@ -187,6 +189,14 @@ impl GraphValueType for ComputedPenInputValueType {
         _assets: &AssetRegistry,
     ) -> Result<Self::ValueType> {
         Ok(Self::ValueType::deserialize(value)?)
+    }
+
+    fn serialize_metadata(&self, _metadata: &Self::MetadataType) -> Result<toml::Value> {
+        Ok(toml::Value::Table(Default::default()))
+    }
+
+    fn deserialize_metadata(&self, _value: toml::Value) -> Result<Self::MetadataType> {
+        Ok(())
     }
 }
 
@@ -708,8 +718,20 @@ impl StatelessCommonGraphNode for FilterWithinBoundsNode {
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
         vec![
-            GraphDefaultInputSlot::new::<ColorType>("color".into()),
-            GraphDefaultInputSlot::new::<RectType>("bounds".into()),
+            GraphDefaultInputSlot::new::<ColorType>(
+                "color".into(),
+                Vec4::ZERO,
+                ColorMetadata::new(F32Metadata::zero_to_one()),
+            ),
+            GraphDefaultInputSlot::new::<RectType>(
+                "bounds".into(),
+                Rect::default(),
+                RectMetadata::new(
+                    F32Metadata::new(-1000.0, 1000.0)
+                        .step(1.0)
+                        .allow_beyond_range(),
+                ),
+            ),
         ]
     }
 
@@ -780,9 +802,14 @@ impl GraphNode for BlendColorNode {
         _: &Self::State,
         _: GraphNodeCreateSlotsContext<'_>,
     ) -> Vec<GraphDefaultInputSlot> {
+        let color_metadata = ColorMetadata::new(F32Metadata::zero_to_one());
         vec![
-            GraphDefaultInputSlot::new::<ColorType>("src_color".into()),
-            GraphDefaultInputSlot::new::<ColorType>("dst_color".into()),
+            GraphDefaultInputSlot::new::<ColorType>(
+                "src_color".into(),
+                Vec4::new(0.0, 0.0, 0.0, 1.0),
+                color_metadata.clone(),
+            ),
+            GraphDefaultInputSlot::new::<ColorType>("dst_color".into(), Vec4::ZERO, color_metadata),
         ]
     }
 
@@ -875,8 +902,16 @@ impl GraphNode for BlendWithInputNode {
         _: GraphNodeCreateSlotsContext<'_>,
     ) -> Vec<GraphDefaultInputSlot> {
         vec![
-            GraphDefaultInputSlot::new::<ColorType>("color".into()),
-            GraphDefaultInputSlot::new::<F32Type>("opacity".into()),
+            GraphDefaultInputSlot::new::<ColorType>(
+                "color".into(),
+                Vec4::new(0.0, 0.0, 0.0, 1.0),
+                ColorMetadata::new(F32Metadata::zero_to_one()),
+            ),
+            GraphDefaultInputSlot::new::<F32Type>(
+                "opacity".into(),
+                1.0,
+                F32Metadata::zero_to_one(),
+            ),
         ]
     }
 
@@ -963,8 +998,16 @@ impl GraphNode for BlendWithLayerNode {
         _: GraphNodeCreateSlotsContext<'_>,
     ) -> Vec<GraphDefaultInputSlot> {
         vec![
-            GraphDefaultInputSlot::new::<ColorType>("color".into()),
-            GraphDefaultInputSlot::new::<F32Type>("opacity".into()),
+            GraphDefaultInputSlot::new::<ColorType>(
+                "color".into(),
+                Vec4::new(0.0, 0.0, 0.0, 1.0),
+                ColorMetadata::new(F32Metadata::zero_to_one()),
+            ),
+            GraphDefaultInputSlot::new::<F32Type>(
+                "opacity".into(),
+                1.0,
+                F32Metadata::zero_to_one(),
+            ),
         ]
     }
 
@@ -1065,7 +1108,15 @@ impl StatelessCommonGraphNode for LayerPixelColorNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
-        vec![GraphDefaultInputSlot::new::<Vec2FType>("position".into())]
+        vec![GraphDefaultInputSlot::new::<Vec2FType>(
+            "position".into(),
+            Vec2::ZERO,
+            ComponentMetadata::new(
+                F32Metadata::new(-1000.0, 1000.0)
+                    .step(1.0)
+                    .allow_beyond_range(),
+            ),
+        )]
     }
 
     fn create_outputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultOutputSlot> {
@@ -1101,7 +1152,15 @@ impl StatelessCommonGraphNode for CurrentPixelColorNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
-        vec![GraphDefaultInputSlot::new::<Vec2FType>("position".into())]
+        vec![GraphDefaultInputSlot::new::<Vec2FType>(
+            "position".into(),
+            Vec2::ZERO,
+            ComponentMetadata::new(
+                F32Metadata::new(-1000.0, 1000.0)
+                    .step(1.0)
+                    .allow_beyond_range(),
+            ),
+        )]
     }
 
     fn create_outputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultOutputSlot> {
@@ -1172,7 +1231,15 @@ impl StatelessCommonGraphNode for AccumulateBoundsNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
-        vec![GraphDefaultInputSlot::new::<RectType>("dab bounds".into())]
+        vec![GraphDefaultInputSlot::new::<RectType>(
+            "dab bounds".into(),
+            Rect::default(),
+            RectMetadata::new(
+                F32Metadata::new(-1000.0, 1000.0)
+                    .step(1.0)
+                    .allow_beyond_range(),
+            ),
+        )]
     }
 
     fn create_outputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultOutputSlot> {
@@ -1215,11 +1282,32 @@ impl StatelessCommonGraphNode for EllipticalMaskNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
+        let position_metadata = ComponentMetadata::new(
+            F32Metadata::new(-1000.0, 1000.0)
+                .step(1.0)
+                .allow_beyond_range(),
+        );
         vec![
-            GraphDefaultInputSlot::new::<Vec2FType>("sample_position".into()),
-            GraphDefaultInputSlot::new::<Vec2FType>("center".into()),
-            GraphDefaultInputSlot::new::<Vec2FType>("radii".into()),
-            GraphDefaultInputSlot::new::<F32Type>("rotation".into()),
+            GraphDefaultInputSlot::new::<Vec2FType>(
+                "sample_position".into(),
+                Vec2::ZERO,
+                position_metadata.clone(),
+            ),
+            GraphDefaultInputSlot::new::<Vec2FType>("center".into(), Vec2::ZERO, position_metadata),
+            GraphDefaultInputSlot::new::<Vec2FType>(
+                "radii".into(),
+                Vec2::splat(10.0),
+                ComponentMetadata::new(
+                    F32Metadata::new(0.1, 500.0)
+                        .logarithmic()
+                        .allow_beyond_range(),
+                ),
+            ),
+            GraphDefaultInputSlot::new::<F32Type>(
+                "rotation".into(),
+                0.0,
+                F32Metadata::new(-PI, PI).allow_beyond_range(),
+            ),
         ]
     }
 
@@ -1262,7 +1350,15 @@ impl StatelessCommonGraphNode for SelectionMaskNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
-        vec![GraphDefaultInputSlot::new::<Vec2FType>("position".into())]
+        vec![GraphDefaultInputSlot::new::<Vec2FType>(
+            "position".into(),
+            Vec2::ZERO,
+            ComponentMetadata::new(
+                F32Metadata::new(-1000.0, 1000.0)
+                    .step(1.0)
+                    .allow_beyond_range(),
+            ),
+        )]
     }
 
     fn create_outputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultOutputSlot> {
@@ -1381,7 +1477,13 @@ impl GraphNode for OutputSpacingNode {
         _state: &Self::State,
         _ctx: GraphNodeCreateSlotsContext<'_>,
     ) -> Vec<GraphDefaultInputSlot> {
-        vec![GraphDefaultInputSlot::new::<F32Type>("spacing".into())]
+        vec![GraphDefaultInputSlot::new::<F32Type>(
+            "spacing".into(),
+            1.0,
+            F32Metadata::new(0.1, 500.0)
+                .logarithmic()
+                .allow_beyond_range(),
+        )]
     }
 
     fn create_outputs(
@@ -1488,8 +1590,20 @@ impl GraphNode for OutputMainDabBufferNode {
         _ctx: GraphNodeCreateSlotsContext<'_>,
     ) -> Vec<GraphDefaultInputSlot> {
         vec![
-            GraphDefaultInputSlot::new::<ColorType>("color".into()),
-            GraphDefaultInputSlot::new::<RectType>("bounds".into()),
+            GraphDefaultInputSlot::new::<ColorType>(
+                "color".into(),
+                Vec4::ZERO,
+                ColorMetadata::new(F32Metadata::zero_to_one()),
+            ),
+            GraphDefaultInputSlot::new::<RectType>(
+                "bounds".into(),
+                Rect::default(),
+                RectMetadata::new(
+                    F32Metadata::new(-1000.0, 1000.0)
+                        .step(1.0)
+                        .allow_beyond_range(),
+                ),
+            ),
         ]
     }
 

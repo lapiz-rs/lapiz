@@ -13,7 +13,7 @@ use crate::{
     random_oklch_hue_chroma,
     shader_graph::{
         GraphElement,
-        builtin::types::primitive::F32Type,
+        builtin::types::primitive::{F32Metadata, F32Type},
         graph::{
             node::{
                 GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError,
@@ -82,7 +82,11 @@ impl GraphNode for CurveNode {
         _: &Self::State,
         _: GraphNodeCreateSlotsContext<'_>,
     ) -> Vec<GraphDefaultInputSlot> {
-        vec![GraphDefaultInputSlot::new::<F32Type>("x".into())]
+        vec![GraphDefaultInputSlot::new::<F32Type>(
+            "x".into(),
+            0.0,
+            F32Metadata::zero_to_one(),
+        )]
     }
 
     fn create_outputs(

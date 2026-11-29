@@ -22,7 +22,7 @@ use crate::shader_graph::graph::{
         GraphDefaultInputSlot, GraphDefaultOutputSlot, GraphInputSlotData, GraphInputSlotId,
         GraphOutputSlotData, GraphOutputSlotId, GraphSlots,
     },
-    variable::{GraphLiteral, GraphLiteralValue, GraphTypeRegistry, GraphVariable},
+    variable::{GraphLiteralValue, GraphTypeRegistry, GraphVariable},
 };
 
 pub mod function;
@@ -448,7 +448,7 @@ impl Graph {
                 };
 
                 if old_input_slot.name == new_input_def.name
-                    && old_input_slot.data.ty().id() == new_input_def.ty.id()
+                    && old_input_slot.data.ty().id() == new_input_def.literal.ty().id()
                 {
                     new_input_ids.push(old_input_id);
                     old_input_ids.swap_remove(i);
@@ -465,7 +465,7 @@ impl Graph {
             let new_input_slot = GraphInputSlotData {
                 node_id,
                 name: new_input_def.name,
-                data: GraphLiteral::new_boxed_default(new_input_def.ty.clone()),
+                data: new_input_def.literal,
                 connected: None,
             };
             self.slots.inputs.insert(new_input_id, new_input_slot);
@@ -679,7 +679,7 @@ fn create_input_slots(
             GraphInputSlotData {
                 node_id,
                 name: slot.name,
-                data: GraphLiteral::new_boxed_default(slot.ty.clone()),
+                data: slot.literal,
                 connected: None,
             },
         );

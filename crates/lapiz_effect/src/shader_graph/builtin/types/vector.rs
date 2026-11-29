@@ -11,7 +11,7 @@ use lapiz_render::{
     bind_group_layout_entries::DynamicBindGroupLayoutEntries,
 };
 use lapiz_widgets::{checkbox, flex::Flex, label, menu, row};
-use serde::Deserialize as _;
+use serde::{Deserialize, Serialize};
 use wesl::syntax::{Expression, ExpressionNode, FunctionCall, Ident, TypeExpression};
 use wgpu::{Buffer, Device, Queue};
 
@@ -31,9 +31,38 @@ use crate::{
     },
 };
 
+mod component_array {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
+
+    pub fn serialize<S, M, const N: usize>(
+        components: &[M; N],
+        serializer: S,
+    ) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+        M: Serialize,
+    {
+        components.as_slice().serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D, M, const N: usize>(deserializer: D) -> Result<[M; N], D::Error>
+    where
+        D: Deserializer<'de>,
+        M: Deserialize<'de>,
+    {
+        let components = Vec::<M>::deserialize(deserializer)?;
+        let len = components.len();
+        components
+            .try_into()
+            .map_err(|_| D::Error::invalid_length(len, &format!("an array of length {N}").as_str()))
+    }
+}
+
 /// Independent component settings and an optional shared metadata editing mode.
-#[derive(Clone)]
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(bound(serialize = "M: Serialize", deserialize = "M: Deserialize<'de>"))]
 pub struct ComponentMetadata<M, const N: usize> {
+    #[serde(with = "component_array")]
     pub components: [M; N],
     pub edit_together: bool,
 }
@@ -247,6 +276,14 @@ macro_rules! vector_type {
                 _assets: &lapiz_assets::store::AssetRegistry,
             ) -> Result<Self::ValueType> {
                 Ok(Self::ValueType::deserialize(value)?)
+            }
+
+            fn serialize_metadata(&self, metadata: &Self::MetadataType) -> Result<toml::Value> {
+                Ok(toml::Value::try_from(metadata)?)
+            }
+
+            fn deserialize_metadata(&self, value: toml::Value) -> Result<Self::MetadataType> {
+                Ok(Self::MetadataType::deserialize(value)?)
             }
         }
     };

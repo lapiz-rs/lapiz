@@ -182,7 +182,10 @@ impl GraphNode for GraphOutputNode {
             return vec![];
         };
 
-        vec![GraphDefaultInputSlot::new_boxed(state.name.clone(), ty)]
+        vec![GraphDefaultInputSlot::new_boxed_default(
+            state.name.clone(),
+            ty,
+        )]
     }
 
     fn create_outputs(

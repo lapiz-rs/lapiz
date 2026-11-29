@@ -659,7 +659,10 @@ impl GraphNode for CustomExpressionNode {
             .inputs
             .values()
             .map(|variable| {
-                GraphDefaultInputSlot::new_boxed(variable.display_name.clone(), variable.ty.clone())
+                GraphDefaultInputSlot::new_boxed_default(
+                    variable.display_name.clone(),
+                    variable.ty.clone(),
+                )
             })
             .collect()
     }

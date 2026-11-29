@@ -9,7 +9,10 @@ use wesl_quote::quote_statement;
 use crate::{
     random_oklch_hue_chroma,
     shader_graph::{
-        builtin::types::{primitive::F32Type, vector::Vec2FType},
+        builtin::types::{
+            primitive::{F32Metadata, F32Type},
+            vector::Vec2FType,
+        },
         graph::{
             node::{
                 GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
@@ -35,7 +38,11 @@ impl StatelessCommonGraphNode for RandomNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
-        vec![GraphDefaultInputSlot::new::<F32Type>("seed".into())]
+        vec![GraphDefaultInputSlot::new::<F32Type>(
+            "seed".into(),
+            0.0,
+            F32Metadata::new(0.0, 1000.0).step(1.0).allow_beyond_range(),
+        )]
     }
 
     fn create_outputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultOutputSlot> {

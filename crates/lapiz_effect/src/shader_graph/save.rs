@@ -165,7 +165,7 @@ impl Graph {
                     continue 'node_loop;
                 };
 
-                let type_id = default.ty.id();
+                let type_id = default.literal.ty().id();
                 let value_type_obj = match resources.type_registry.resolve_type(&type_id.id) {
                     Some(t) => t,
                     None => {
@@ -184,6 +184,15 @@ impl Graph {
                     }
                 };
 
+                let literal_metadata =
+                    match value_type_obj.deserialize_metadata(slot.metadata.clone()) {
+                        Ok(metadata) => metadata,
+                        Err(e) => {
+                            errs.push(GraphDeserializeError::LiteralDeserializeError(e));
+                            continue 'node_loop;
+                        }
+                    };
+
                 node_inputs.insert(
                     id,
                     GraphInputSlotData {
@@ -191,7 +200,7 @@ impl Graph {
                         name: default.name,
                         data: GraphLiteral::new_boxed(
                             literal_value,
-                            value_type_obj.default_metadata(),
+                            literal_metadata,
                             value_type_obj.clone(),
                         ),
                         connected: slot.connected,
@@ -308,6 +317,7 @@ impl Graph {
                                 .data
                                 .ty()
                                 .serialize_literal(slot.data.value(), &self.resources.assets)?,
+                            metadata: slot.data.ty().serialize_metadata(slot.data.metadata())?,
                         },
                     );
 
@@ -377,6 +387,7 @@ pub struct SerializableNodeData {
 pub struct SerializableInputSlotData {
     pub connected: Option<GraphOutputSlotId>,
     pub data: toml::Value,
+    pub metadata: toml::Value,
 }
 
 /// Marker DTO representing an output slot entry in a [`SerializableGraph`].
@@ -411,6 +422,7 @@ pub enum SerializableGraphLiteralError {
 #[derive(Serialize, Deserialize, Clone)]
 pub struct SerializableGraphLiteral {
     pub ty: String,
+    pub metadata: toml::Value,
     pub value: toml::Value,
 }
 
@@ -421,6 +433,7 @@ impl SerializableGraphLiteral {
     ) -> Result<SerializableGraphLiteral> {
         Ok(SerializableGraphLiteral {
             ty: literal.ty().id().id,
+            metadata: literal.ty().serialize_metadata(literal.metadata())?,
             value: literal.ty().serialize_literal(literal.value(), assets)?,
         })
     }
@@ -438,7 +451,7 @@ impl SerializableGraphLiteral {
 
         Ok(GraphLiteral::new_boxed(
             literal_value,
-            ty.default_metadata(),
+            ty.deserialize_metadata(self.metadata.clone())?,
             ty.clone(),
         ))
     }
