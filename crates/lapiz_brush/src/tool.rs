@@ -5,8 +5,10 @@ use iced_core::{Element, Theme};
 use iced_runtime::Task;
 use lapiz_assets::{AssetAppExt as _, asset::UntypedAssetId};
 use lapiz_canvas::{
-    CanvasAppExt as _, CanvasUndoStackAppExt as _, command::TileReplaceCommand,
+    CanvasAppExt as _, CanvasUndoStackAppExt as _,
+    command::TileReplaceCommand,
     event::CanvasUpdated,
+    tool::{ToolFunction, ToolId},
 };
 use lapiz_effect::{
     asset::EffectInputSlotId,
@@ -21,7 +23,6 @@ use lapiz_runtime::{
     event::Event as _,
     global::{Global, Globals},
 };
-use lapiz_tools::{ToolFunction, ToolId};
 use lapiz_undo::QueuedUndoCommand;
 use lapiz_utils::log_err::LogErr as _;
 use lapiz_widgets::{column, flex::Flex, icon, label, panel};

@@ -5,7 +5,11 @@ use iced_core::{
 };
 use iced_futures::{Subscription, keyboard::listen};
 use iced_runtime::Task;
-use lapiz_canvas::{CanvasAppExt as _, CanvasUndoStackAppExt as _, command::TileReplaceCommand};
+use lapiz_canvas::{
+    CanvasAppExt as _, CanvasUndoStackAppExt as _,
+    command::TileReplaceCommand,
+    tool::{ToolFunction, ToolId, ToolsAppExt as _},
+};
 use lapiz_color::ForegroundBackgroundColorExt as _;
 use lapiz_i18n::{Translated, t};
 use lapiz_image::{
@@ -17,7 +21,6 @@ use lapiz_image::{
 use lapiz_input::{key::KeyboardState, mouse::PressedMouseState};
 use lapiz_render::render_context::RenderContextAppExt as _;
 use lapiz_runtime::{Renderer, Runtime, global::Globals, plugin::Plugin};
-use lapiz_tools::{ToolFunction, ToolId, ToolsAppExt as _};
 use lapiz_utils::log_err::LogErr as _;
 use lapiz_widgets::{
     button, checkbox, combo_box, fluent_builder::When as _, form, icon, label, panel, row,

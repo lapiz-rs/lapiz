@@ -7,7 +7,10 @@ use iced_core::{
     Background, Element, Length, Padding, Point, Theme, keyboard::Modifiers, widget::Void,
 };
 use iced_runtime::Task;
-use lapiz_canvas::{CanvasAppExt as _, CanvasId};
+use lapiz_canvas::{
+    CanvasAppExt as _, CanvasId,
+    tool::{ToolFunction, ToolId, ToolsAppExt as _},
+};
 use lapiz_color::{
     Color, ForegroundBackgroundColorExt as _, ForegroundColorChanged, model::rgb::Rgb,
 };
@@ -31,7 +34,6 @@ use lapiz_runtime::{
     global::{Global, Globals},
     plugin::Plugin,
 };
-use lapiz_tools::{ToolFunction, ToolId, ToolsAppExt as _};
 use lapiz_utils::log_err::LogErr as _;
 use lapiz_widgets::{
     container, fluent_builder::When as _, form, icon, label, panel, row, segmented_control, space,

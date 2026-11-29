@@ -2,17 +2,16 @@ use std::sync::LazyLock;
 
 use iced_core::{Element, Length, Theme, window};
 use iced_runtime::Task;
-use lapiz_canvas::CanvasToolProxyAppExt as _;
+use lapiz_canvas::{CanvasToolProxyAppExt as _, tool::ErasedToolFunctionMessage};
 use lapiz_dock::dock::{Dock, DockId};
 use lapiz_i18n::t;
 use lapiz_runtime::global::Globals;
-use lapiz_tools::ErasedToolFunctionMessage;
 use lapiz_widgets::{label, panel, scrollable, space};
 
 pub static TOOL_OPTIONS_DOCK_ID: LazyLock<DockId> =
     LazyLock::new(|| DockId::new("tool_options_dock".into()));
 
-/// Workspace [`Dock`] that renders the active tool's options widget from the current canvas's [`ToolProxy`](lapiz_tools::ToolProxy).
+/// Workspace [`Dock`] that renders the active tool's options widget from the current canvas's [`ToolProxy`](lapiz_canvas::tool::ToolProxy).
 pub struct ToolOptionsDock;
 
 /// Messages handled by [`ToolOptionsDock`].

@@ -15,7 +15,6 @@ use lapiz_runtime::{
     global::{Global, Globals},
     plugin::Plugin,
 };
-use lapiz_tools::{ToolProxies, ToolProxy, ToolsAppExt as _};
 use lapiz_undo::{QueuedUndoCommand, UndoCommand, UndoStack, UndoStacks};
 use lapiz_utils::wrapper;
 use parse_display::Display;
@@ -25,6 +24,7 @@ use uuid::Uuid;
 use crate::{
     control::CanvasTransform,
     event::{CanvasActiveLayerChanged, CanvasCreated},
+    tool::{ToolProxies, ToolProxy, ToolsAppExt as _},
     tools::{PanTool, RotateTool, ZoomTool},
 };
 
@@ -34,6 +34,7 @@ pub mod event;
 pub mod recent;
 pub mod render;
 pub mod resource;
+pub mod tool;
 pub mod tools;
 pub mod widget;
 

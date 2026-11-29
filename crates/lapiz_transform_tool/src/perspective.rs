@@ -15,6 +15,7 @@ use lapiz_canvas::{
     command::TileReplaceCommand,
     control::CanvasTransform,
     event::{CanvasActiveLayerChanged, CanvasUpdated},
+    tool::{ChangesTracker, ToolFunction, ToolId},
 };
 use lapiz_i18n::t;
 use lapiz_image::{
@@ -39,7 +40,6 @@ use lapiz_render::{
     wesl_jit,
 };
 use lapiz_runtime::{Renderer, event::Event as _, global::Globals};
-use lapiz_tools::{ChangesTracker, ToolFunction, ToolId};
 use lapiz_undo::BatchedUndoCommand;
 use lapiz_utils::log_err::LogErr as _;
 use lapiz_widgets::{

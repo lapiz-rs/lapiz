@@ -18,7 +18,7 @@ use parse_display::Display;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::manifest::{ToolBinding, ToolBindingManifest, ToolBindingManifestConfig};
+use crate::tool::manifest::{ToolBinding, ToolBindingManifest, ToolBindingManifestConfig};
 
 pub mod manifest;
 

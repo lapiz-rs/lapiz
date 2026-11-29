@@ -1,5 +1,5 @@
+use lapiz_canvas::tool::ToolsAppExt as _;
 use lapiz_runtime::{Runtime, plugin::Plugin};
-use lapiz_tools::ToolsAppExt as _;
 
 use crate::{
     freehand::{FreehandSelectionTool, PolygonSelectionTool},

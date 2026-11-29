@@ -3,10 +3,13 @@ use iced_runtime::Task;
 use lapiz_input::{key::KeyboardState, mouse::PressedMouseState};
 use lapiz_math::number::AngleDifference as _;
 use lapiz_runtime::global::Globals;
-use lapiz_tools::{ToolFunction, ToolId};
 use lapiz_widgets::icon;
 
-use crate::{CanvasAppExt as _, control::CanvasTransform};
+use crate::{
+    CanvasAppExt as _,
+    control::CanvasTransform,
+    tool::{ToolFunction, ToolId},
+};
 
 /// Interactive viewport tool that translates the [`CanvasTransform`] as the pointer drags.
 #[derive(Default)]

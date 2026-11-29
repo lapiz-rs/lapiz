@@ -3,7 +3,7 @@ use lapiz_config::{Config, Configuration};
 use lapiz_input::key::KeySequence;
 use serde::{Deserialize, Serialize};
 
-use crate::ToolId;
+use crate::tool::ToolId;
 
 /// Associates a [`ToolId`] with a keyboard [`KeySequence`] shortcut.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -40,7 +40,7 @@ impl ToolBindingManifest {
 impl Configuration for ToolBindingManifest {
     const NAME: &'static str = "tool_bindings.json";
 
-    const DEFAULT: &'static str = include_str!("../../../default_config/tool_bindings.json");
+    const DEFAULT: &'static str = include_str!("../../../../default_config/tool_bindings.json");
 
     fn parse(value: &str) -> Result<Self> {
         Ok(serde_json::from_str(value)?)
@@ -69,5 +69,5 @@ pub struct ToolBarGroup {
 impl Configuration for ToolBoxManifest {
     const NAME: &'static str = "tool_box_manifest.toml";
 
-    const DEFAULT: &'static str = include_str!("../../../default_config/tool_box_manifest.toml");
+    const DEFAULT: &'static str = include_str!("../../../../default_config/tool_box_manifest.toml");
 }
