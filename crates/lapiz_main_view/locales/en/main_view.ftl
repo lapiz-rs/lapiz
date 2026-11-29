@@ -1,5 +1,6 @@
 menu_file = File
 menu_edit = Edit
+menu_view = View
 menu_layer = Layer
 menu_select = Select
 menu_filter = Filter
@@ -30,6 +31,8 @@ open_settings_action = Settings
 open_about_action = About
 generate_report_action = Generate Report
 debug_manual_panic_action = Debug Manual Panic (really crashes!)
+mirror_view_horizontally_action = Mirror View Horizontally
+mirror_view_vertically_action = Mirror View Vertically
 
 menu_dock_submenu = Dock
 menu_theme_submenu = Theme
