@@ -687,12 +687,13 @@ impl ToolFunction for FreeTransformTool {
         icon::transform()
     }
 
-    fn activate(&mut self, _globals: &mut Globals) -> Task<Self::Message> {
+    fn activate(&mut self, _: CanvasId, _globals: &mut Globals) -> Task<Self::Message> {
         Task::done(FreeTransformToolMessage::RequestInit)
     }
 
     fn begin(
         &mut self,
+        _: CanvasId,
         _keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
@@ -730,6 +731,7 @@ impl ToolFunction for FreeTransformTool {
 
     fn update(
         &mut self,
+        _: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
@@ -756,6 +758,7 @@ impl ToolFunction for FreeTransformTool {
 
     fn end(
         &mut self,
+        _: CanvasId,
         _keyboard: &KeyboardState,
         _mouse: &PressedMouseState,
         _globals: &mut Globals,
@@ -777,7 +780,7 @@ impl ToolFunction for FreeTransformTool {
         Task::none()
     }
 
-    fn undo(&mut self, globals: &mut Globals) -> bool {
+    fn undo(&mut self, _: CanvasId, globals: &mut Globals) -> bool {
         let Some(session) = self.session.as_mut() else {
             return false;
         };
@@ -792,7 +795,7 @@ impl ToolFunction for FreeTransformTool {
         true
     }
 
-    fn redo(&mut self, globals: &mut Globals) -> bool {
+    fn redo(&mut self, _: CanvasId, globals: &mut Globals) -> bool {
         let Some(session) = self.session.as_mut() else {
             return false;
         };
@@ -809,6 +812,7 @@ impl ToolFunction for FreeTransformTool {
 
     fn handle_message(
         &mut self,
+        canvas_id: CanvasId,
         message: Self::Message,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
@@ -818,14 +822,13 @@ impl ToolFunction for FreeTransformTool {
                     commit_transform(session, globals);
                 }
 
-                let Some(canvas) = globals.current_canvas() else {
+                let Some(canvas) = globals.canvas(&canvas_id) else {
                     return Task::none();
                 };
 
                 let device = globals.render_device();
                 let queue = globals.render_queue();
 
-                let canvas_id = canvas.id();
                 let tiles = globals.tile_storage();
 
                 let selection_layer_id = canvas.image.selection_layer();
@@ -1048,7 +1051,7 @@ impl ToolFunction for FreeTransformTool {
         }
     }
 
-    fn deactivate(&mut self, globals: &mut Globals) -> Task<Self::Message> {
+    fn deactivate(&mut self, _: CanvasId, globals: &mut Globals) -> Task<Self::Message> {
         if let Some(session) = self.session.take() {
             commit_transform(session, globals);
         }
@@ -1058,12 +1061,13 @@ impl ToolFunction for FreeTransformTool {
 
     fn canvas_overlay<'a>(
         &'a self,
+        canvas_id: CanvasId,
         globals: &'a Globals,
     ) -> Element<'a, Self::Message, Theme, Renderer> {
         let Some(session) = &self.session else {
             return space().into();
         };
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return space().into();
         };
 
@@ -1079,6 +1083,7 @@ impl ToolFunction for FreeTransformTool {
 
     fn tool_option_widget<'a>(
         &'a self,
+        _: CanvasId,
         _globals: &'a Globals,
     ) -> Option<Element<'a, Self::Message, Theme, Renderer>> {
         let session = self.session.as_ref()?;

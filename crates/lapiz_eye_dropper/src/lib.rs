@@ -163,6 +163,7 @@ pub enum EyeDropperToolMessage {
 impl EyeDropperTool {
     fn sample(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &Globals,
@@ -170,7 +171,7 @@ impl EyeDropperTool {
         self.pending_sample = None;
         self.cursor_position = Some(mouse.position);
 
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return Task::none();
         };
         let position = canvas
@@ -213,9 +214,9 @@ impl EyeDropperTool {
         }
     }
 
-    fn sampled_rgb(&self, globals: &Globals) -> Option<Rgb> {
+    fn sampled_rgb(&self, canvas_id: CanvasId, globals: &Globals) -> Option<Rgb> {
         let color = self.sampled_color?;
-        let profile = globals.current_canvas()?.image.profile();
+        let profile = globals.canvas(&canvas_id)?.image.profile();
         Some(color.into_rgb(profile.rgb_to_xyz_matrix().to_f32().inverse()))
     }
 
@@ -268,6 +269,7 @@ impl ToolFunction for EyeDropperTool {
 
     fn hover(
         &mut self,
+        _: CanvasId,
         _: &KeyboardState,
         mouse: &HoverMouseState,
         _: &mut Globals,
@@ -278,24 +280,27 @@ impl ToolFunction for EyeDropperTool {
 
     fn begin(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        self.sample(keyboard, mouse, globals)
+        self.sample(canvas_id, keyboard, mouse, globals)
     }
 
     fn update(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        self.sample(keyboard, mouse, globals)
+        self.sample(canvas_id, keyboard, mouse, globals)
     }
 
     fn end(
         &mut self,
+        _: CanvasId,
         _: &KeyboardState,
         mouse: &PressedMouseState,
         _: &mut Globals,
@@ -304,13 +309,14 @@ impl ToolFunction for EyeDropperTool {
         Task::none()
     }
 
-    fn deactivate(&mut self, _: &mut Globals) -> Task<Self::Message> {
+    fn deactivate(&mut self, _: CanvasId, _: &mut Globals) -> Task<Self::Message> {
         self.cursor_position = None;
         Task::none()
     }
 
     fn handle_message(
         &mut self,
+        _: CanvasId,
         message: Self::Message,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
@@ -342,13 +348,14 @@ impl ToolFunction for EyeDropperTool {
 
     fn tool_option_widget<'a>(
         &'a self,
+        canvas_id: CanvasId,
         globals: &'a Globals,
     ) -> Option<Element<'a, Self::Message, Theme, Renderer>> {
         let radius = match self.sample_mode {
             EyeDropperSampleMode::Single => 1,
             EyeDropperSampleMode::Average { radius } => radius,
         };
-        let sampled_rgb = self.sampled_rgb(globals);
+        let sampled_rgb = self.sampled_rgb(canvas_id, globals);
         let color = sampled_rgb.unwrap_or(Rgb::new(0.0, 0.0, 0.0));
         let preview_color = iced_core::Color::from_rgb(
             color.r.clamp(0.0, 1.0),
@@ -425,14 +432,15 @@ impl ToolFunction for EyeDropperTool {
 
     fn canvas_overlay<'a>(
         &'a self,
+        canvas_id: CanvasId,
         globals: &'a Globals,
     ) -> Element<'a, Self::Message, Theme, Renderer> {
         const SWATCH_SIZE: f32 = 60.0;
 
         let (Some(cursor), Some(color), Some(canvas)) = (
             self.cursor_position,
-            self.sampled_rgb(globals),
-            globals.current_canvas(),
+            self.sampled_rgb(canvas_id, globals),
+            globals.canvas(&canvas_id),
         ) else {
             return Void.into();
         };

@@ -392,17 +392,18 @@ impl ToolFunction for LiquifyTransformTool {
         icon::smudge()
     }
 
-    fn activate(&mut self, _: &mut Globals) -> Task<Self::Message> {
+    fn activate(&mut self, _: CanvasId, _: &mut Globals) -> Task<Self::Message> {
         Task::done(LiquifyToolMessage::RequestInit)
     }
 
     fn hover(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         mouse: &HoverMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        self.hover_ps = globals.current_canvas().map(|canvas| {
+        self.hover_ps = globals.canvas(&canvas_id).map(|canvas| {
             canvas
                 .transform
                 .window_to_pixel(Vec2::new(mouse.position.x, mouse.position.y))
@@ -412,6 +413,7 @@ impl ToolFunction for LiquifyTransformTool {
 
     fn begin(
         &mut self,
+        _: CanvasId,
         _: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
@@ -433,11 +435,12 @@ impl ToolFunction for LiquifyTransformTool {
 
     fn update(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        let Some(cursor_ps) = globals.current_canvas().map(|canvas| {
+        let Some(cursor_ps) = globals.canvas(&canvas_id).map(|canvas| {
             canvas
                 .transform
                 .window_to_pixel(Vec2::new(mouse.position.x, mouse.position.y))
@@ -455,6 +458,7 @@ impl ToolFunction for LiquifyTransformTool {
 
     fn end(
         &mut self,
+        _: CanvasId,
         _: &KeyboardState,
         _: &PressedMouseState,
         globals: &mut Globals,
@@ -466,7 +470,7 @@ impl ToolFunction for LiquifyTransformTool {
         Task::none()
     }
 
-    fn undo(&mut self, globals: &mut Globals) -> bool {
+    fn undo(&mut self, _: CanvasId, globals: &mut Globals) -> bool {
         let Some(session) = self.session.as_mut() else {
             return false;
         };
@@ -484,7 +488,7 @@ impl ToolFunction for LiquifyTransformTool {
         true
     }
 
-    fn redo(&mut self, globals: &mut Globals) -> bool {
+    fn redo(&mut self, _: CanvasId, globals: &mut Globals) -> bool {
         let Some(session) = self.session.as_mut() else {
             return false;
         };
@@ -501,7 +505,7 @@ impl ToolFunction for LiquifyTransformTool {
         true
     }
 
-    fn deactivate(&mut self, globals: &mut Globals) -> Task<Self::Message> {
+    fn deactivate(&mut self, _: CanvasId, globals: &mut Globals) -> Task<Self::Message> {
         if let Some(session) = self.session.take() {
             commit_liquify(session, globals);
         }
@@ -510,6 +514,7 @@ impl ToolFunction for LiquifyTransformTool {
 
     fn handle_message(
         &mut self,
+        canvas_id: CanvasId,
         message: Self::Message,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
@@ -518,7 +523,7 @@ impl ToolFunction for LiquifyTransformTool {
                 if let Some(session) = self.session.take() {
                     commit_liquify(session, globals);
                 }
-                self.session = init_liquify_session(&mut self.scan_pixels, globals);
+                self.session = init_liquify_session(canvas_id, &mut self.scan_pixels, globals);
                 Task::none()
             }
             LiquifyToolMessage::ModeChanged(mode) => {
@@ -557,6 +562,7 @@ impl ToolFunction for LiquifyTransformTool {
 
     fn tool_option_widget<'a>(
         &'a self,
+        _: CanvasId,
         _: &'a Globals,
     ) -> Option<Element<'a, Self::Message, Theme, Renderer>> {
         let fields = form()
@@ -622,9 +628,10 @@ impl ToolFunction for LiquifyTransformTool {
 
     fn canvas_overlay<'a>(
         &'a self,
+        canvas_id: CanvasId,
         globals: &'a Globals,
     ) -> Element<'a, Self::Message, Theme, Renderer> {
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return space().into();
         };
         let Some(hover_ps) = self.hover_ps else {
@@ -640,11 +647,11 @@ impl ToolFunction for LiquifyTransformTool {
 }
 
 fn init_liquify_session(
+    canvas_id: CanvasId,
     scan_pixels: &mut HashMap<TexelType, ScanPixelsPipeline>,
     globals: &Globals,
 ) -> Option<LiquifySession> {
-    let canvas = globals.current_canvas()?;
-    let canvas_id = canvas.id();
+    let canvas = globals.canvas(&canvas_id)?;
     let selection_layer_id = canvas.image.selection_layer();
 
     let target_layers = canvas

@@ -6,7 +6,7 @@ use lapiz_runtime::global::Globals;
 use lapiz_widgets::icon;
 
 use crate::{
-    CanvasAppExt as _,
+    CanvasAppExt as _, CanvasId,
     control::CanvasTransform,
     tool::{ToolFunction, ToolId},
 };
@@ -31,11 +31,12 @@ impl ToolFunction for PanTool {
 
     fn begin(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return Task::none();
         };
 
@@ -46,11 +47,12 @@ impl ToolFunction for PanTool {
 
     fn update(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        let Some(canvas) = globals.current_canvas_mut() else {
+        let Some(canvas) = globals.canvas_mut(&canvas_id) else {
             return Task::none();
         };
 
@@ -82,11 +84,12 @@ impl ToolFunction for RotateTool {
 
     fn begin(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return Task::none();
         };
 
@@ -99,11 +102,12 @@ impl ToolFunction for RotateTool {
 
     fn update(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        let Some(canvas) = globals.current_canvas_mut() else {
+        let Some(canvas) = globals.canvas_mut(&canvas_id) else {
             return Task::none();
         };
 
@@ -138,11 +142,12 @@ impl ToolFunction for ZoomTool {
 
     fn begin(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return Task::none();
         };
 
@@ -155,11 +160,12 @@ impl ToolFunction for ZoomTool {
 
     fn update(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        let Some(canvas) = globals.current_canvas_mut() else {
+        let Some(canvas) = globals.canvas_mut(&canvas_id) else {
             return Task::none();
         };
 

@@ -5,7 +5,7 @@ use glam::Vec2;
 use iced_core::{Element, Length, Theme};
 use iced_runtime::Task;
 use lapiz_canvas::{
-    CanvasAppExt as _, CanvasUndoStackAppExt as _,
+    CanvasAppExt as _, CanvasId, CanvasUndoStackAppExt as _,
     tool::{ToolFunction, ToolId},
 };
 use lapiz_i18n::t;
@@ -69,11 +69,12 @@ impl ToolFunction for FreehandSelectionTool {
 
     fn begin(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return Task::none();
         };
 
@@ -95,11 +96,12 @@ impl ToolFunction for FreehandSelectionTool {
 
     fn update(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return Task::none();
         };
 
@@ -119,6 +121,7 @@ impl ToolFunction for FreehandSelectionTool {
 
     fn end(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         _: &PressedMouseState,
         globals: &mut Globals,
@@ -133,6 +136,7 @@ impl ToolFunction for FreehandSelectionTool {
 
         let geometry = indices_from_vertices(&state.points_ps, self.fill_rule);
         let cmd = generate_cmd(
+            canvas_id,
             "Freehand Selection".into(),
             &geometry.vertices,
             &geometry.indices,
@@ -142,7 +146,7 @@ impl ToolFunction for FreehandSelectionTool {
         );
 
         if let Some(cmd) = cmd {
-            globals.push_undo_command_to_current(cmd).log_err();
+            globals.push_undo_command(&canvas_id, cmd).log_err();
             info!(
                 "Freehand select {} points aabb {:?}",
                 state.points_ps.len(),
@@ -153,7 +157,12 @@ impl ToolFunction for FreehandSelectionTool {
         Task::none()
     }
 
-    fn handle_message(&mut self, message: Self::Message, _: &mut Globals) -> Task<Self::Message> {
+    fn handle_message(
+        &mut self,
+        _: CanvasId,
+        message: Self::Message,
+        _: &mut Globals,
+    ) -> Task<Self::Message> {
         match message {
             FreehandSelectionToolMessage::FillRuleChanged(fill_rule) => self.fill_rule = fill_rule,
         }
@@ -163,6 +172,7 @@ impl ToolFunction for FreehandSelectionTool {
 
     fn tool_option_widget<'a>(
         &'a self,
+        _: CanvasId,
         _: &'a Globals,
     ) -> Option<Element<'a, Self::Message, Theme, Renderer>> {
         let fields = form().push(
@@ -191,13 +201,14 @@ impl ToolFunction for FreehandSelectionTool {
 
     fn canvas_overlay<'a>(
         &'a self,
+        canvas_id: CanvasId,
         globals: &'a Globals,
     ) -> Element<'a, Self::Message, Theme, Renderer> {
         let Some(state) = &self.state else {
             return space().into();
         };
 
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return space().into();
         };
 
@@ -252,6 +263,7 @@ impl ToolFunction for PolygonSelectionTool {
 
     fn begin(
         &mut self,
+        _: CanvasId,
         keyboard: &KeyboardState,
         _: &PressedMouseState,
         _: &mut Globals,
@@ -269,11 +281,12 @@ impl ToolFunction for PolygonSelectionTool {
 
     fn hover(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         mouse: &HoverMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return Task::none();
         };
 
@@ -285,11 +298,12 @@ impl ToolFunction for PolygonSelectionTool {
 
     fn end(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return Task::none();
         };
 
@@ -311,6 +325,7 @@ impl ToolFunction for PolygonSelectionTool {
             {
                 let geometry = indices_from_vertices(&state.points_ps, self.fill_rule);
                 let cmd = generate_cmd(
+                    canvas_id,
                     "Polygon Selection".into(),
                     &geometry.vertices,
                     &geometry.indices,
@@ -320,7 +335,7 @@ impl ToolFunction for PolygonSelectionTool {
                 );
 
                 if let Some(cmd) = cmd {
-                    globals.push_undo_command_to_current(cmd).log_err();
+                    globals.push_undo_command(&canvas_id, cmd).log_err();
                     info!(
                         "Polygon select {} points aabb {:?}",
                         state.points_ps.len(),
@@ -340,7 +355,12 @@ impl ToolFunction for PolygonSelectionTool {
         Task::none()
     }
 
-    fn handle_message(&mut self, message: Self::Message, _: &mut Globals) -> Task<Self::Message> {
+    fn handle_message(
+        &mut self,
+        _: CanvasId,
+        message: Self::Message,
+        _: &mut Globals,
+    ) -> Task<Self::Message> {
         match message {
             PolygonSelectionToolMessage::FillRuleChanged(fill_rule) => self.fill_rule = fill_rule,
         }
@@ -350,6 +370,7 @@ impl ToolFunction for PolygonSelectionTool {
 
     fn tool_option_widget<'a>(
         &'a self,
+        _: CanvasId,
         _: &'a Globals,
     ) -> Option<Element<'a, Self::Message, Theme, Renderer>> {
         let fields = form().push(
@@ -378,13 +399,14 @@ impl ToolFunction for PolygonSelectionTool {
 
     fn canvas_overlay<'a>(
         &'a self,
+        canvas_id: CanvasId,
         globals: &'a Globals,
     ) -> Element<'a, Self::Message, Theme, Renderer> {
         let Some(state) = &self.state else {
             return space().into();
         };
 
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return space().into();
         };
 

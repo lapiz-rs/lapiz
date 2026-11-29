@@ -6,7 +6,7 @@ use lapiz_bucket_tool::{
     bucket::{Bucket, BucketAntialiasApproach, BucketParams},
 };
 use lapiz_canvas::{
-    CanvasAppExt as _, CanvasUndoStackAppExt as _,
+    CanvasAppExt as _, CanvasId, CanvasUndoStackAppExt as _,
     command::TileReplaceCommand,
     tool::{ToolFunction, ToolId},
 };
@@ -75,14 +75,14 @@ impl ToolFunction for MagicWandSelectionTool {
 
     fn begin(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return Task::none();
         };
-        let canvas_id = canvas.id();
 
         let position_ws = Vec2::new(mouse.position.x, mouse.position.y);
         let position_ps = canvas.transform.window_to_pixel(position_ws);
@@ -176,12 +176,17 @@ impl ToolFunction for MagicWandSelectionTool {
             )
         };
         drop(selection_layer);
-        globals.push_undo_command_to_current(cmd).log_err();
+        globals.push_undo_command(&canvas_id, cmd).log_err();
 
         Task::none()
     }
 
-    fn handle_message(&mut self, message: Self::Message, _: &mut Globals) -> Task<Self::Message> {
+    fn handle_message(
+        &mut self,
+        _: CanvasId,
+        message: Self::Message,
+        _: &mut Globals,
+    ) -> Task<Self::Message> {
         match message {
             MagicWandSelectionToolMessage::ThresholdChanged(value) => self.threshold = value,
             MagicWandSelectionToolMessage::AlphaThresholdChanged(value) => {
@@ -210,6 +215,7 @@ impl ToolFunction for MagicWandSelectionTool {
 
     fn tool_option_widget<'a>(
         &'a self,
+        _: CanvasId,
         _: &'a Globals,
     ) -> Option<Element<'a, Self::Message, Theme, Renderer>> {
         let fields = form()

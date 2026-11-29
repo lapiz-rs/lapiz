@@ -8,7 +8,7 @@ use glam::{IVec2, Vec2};
 use iced_core::{Element, Theme};
 use iced_runtime::Task;
 use lapiz_canvas::{
-    CanvasAppExt as _, CanvasUndoStackAppExt as _,
+    CanvasAppExt as _, CanvasId, CanvasUndoStackAppExt as _,
     tool::{ToolFunction, ToolId},
 };
 use lapiz_input::{key::KeyboardState, mouse::PressedMouseState};
@@ -24,11 +24,12 @@ use crate::render::{
 
 fn common_begin(
     state: &mut Option<ShapeSelectionState>,
+    canvas_id: CanvasId,
     keyboard: &KeyboardState,
     mouse: &PressedMouseState,
     globals: &mut Globals,
 ) {
-    let Some(canvas) = globals.current_canvas() else {
+    let Some(canvas) = globals.canvas(&canvas_id) else {
         return;
     };
 
@@ -45,6 +46,7 @@ fn common_begin(
 
 fn common_update(
     state: &mut Option<ShapeSelectionState>,
+    canvas_id: CanvasId,
     keyboard: &KeyboardState,
     mouse: &PressedMouseState,
     globals: &mut Globals,
@@ -53,7 +55,7 @@ fn common_update(
         return;
     };
 
-    let Some(canvas) = globals.current_canvas() else {
+    let Some(canvas) = globals.canvas(&canvas_id) else {
         return;
     };
 
@@ -102,26 +104,29 @@ impl ToolFunction for RectangularSelectionTool {
 
     fn begin(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        common_begin(&mut self.state, keyboard, mouse, globals);
+        common_begin(&mut self.state, canvas_id, keyboard, mouse, globals);
         Task::none()
     }
 
     fn update(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        common_update(&mut self.state, keyboard, mouse, globals);
+        common_update(&mut self.state, canvas_id, keyboard, mouse, globals);
         Task::none()
     }
 
     fn end(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         _: &PressedMouseState,
         globals: &mut Globals,
@@ -136,6 +141,7 @@ impl ToolFunction for RectangularSelectionTool {
         };
 
         let cmd = generate_cmd(
+            canvas_id,
             "Rectangular Selection".into(),
             &[
                 selection_pixels.min.as_vec2(),
@@ -150,7 +156,7 @@ impl ToolFunction for RectangularSelectionTool {
         );
 
         if let Some(cmd) = cmd {
-            globals.push_undo_command_to_current(cmd).log_err();
+            globals.push_undo_command(&canvas_id, cmd).log_err();
             info!(
                 "Selected rectangle {} to {}",
                 selection_pixels.min, selection_pixels.max
@@ -162,13 +168,14 @@ impl ToolFunction for RectangularSelectionTool {
 
     fn canvas_overlay<'a>(
         &'a self,
+        canvas_id: CanvasId,
         globals: &'a Globals,
     ) -> Element<'a, Self::Message, Theme, Renderer> {
         let Some(state) = &self.state else {
             return space().into();
         };
 
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return space().into();
         };
 
@@ -234,26 +241,29 @@ impl ToolFunction for EllipticalSelectionTool {
 
     fn begin(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        common_begin(&mut self.state, keyboard, mouse, globals);
+        common_begin(&mut self.state, canvas_id, keyboard, mouse, globals);
         Task::none()
     }
 
     fn update(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        common_update(&mut self.state, keyboard, mouse, globals);
+        common_update(&mut self.state, canvas_id, keyboard, mouse, globals);
         Task::none()
     }
 
     fn end(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         _: &PressedMouseState,
         globals: &mut Globals,
@@ -272,6 +282,7 @@ impl ToolFunction for EllipticalSelectionTool {
         let geometry = indices_from_vertices(&vertices, FillRule::EvenOdd);
 
         let cmd = generate_cmd(
+            canvas_id,
             "Elliptical Selection".into(),
             &geometry.vertices,
             &geometry.indices,
@@ -281,7 +292,7 @@ impl ToolFunction for EllipticalSelectionTool {
         );
 
         if let Some(cmd) = cmd {
-            globals.push_undo_command_to_current(cmd).log_err();
+            globals.push_undo_command(&canvas_id, cmd).log_err();
             info!(
                 "Selected rectangle {} to {}",
                 selection_pixels.min, selection_pixels.max
@@ -293,13 +304,14 @@ impl ToolFunction for EllipticalSelectionTool {
 
     fn canvas_overlay<'a>(
         &'a self,
+        canvas_id: CanvasId,
         globals: &'a Globals,
     ) -> Element<'a, Self::Message, Theme, Renderer> {
         let Some(state) = &self.state else {
             return space().into();
         };
 
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return space().into();
         };
 
