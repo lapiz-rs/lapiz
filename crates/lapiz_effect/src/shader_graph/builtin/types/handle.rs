@@ -56,7 +56,7 @@ use crate::{
                 ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphDefaultInputSlot,
                 GraphDefaultOutputSlot, GraphInputSlotId, GraphShaderStage, GraphValueType,
             },
-            variable::GraphLiteral,
+            variable::{GraphLiteralMetadata, GraphLiteralValue},
         },
         save::GraphValueTypeId,
     },
@@ -811,10 +811,16 @@ pub struct ArrayType {
     pub len: u32,
 }
 
-/// CPU-side literal value for [`ArrayType`], storing a vector of per-element [`GraphLiteral`]s.
+/// CPU-side literal value for [`ArrayType`], storing per-element literal values.
 #[derive(Clone)]
 pub struct ArrayLiteral {
-    pub elements: Vec<GraphLiteral>,
+    pub elements: Vec<Box<dyn GraphLiteralValue>>,
+}
+
+/// Per-element metadata for [`ArrayType`].
+#[derive(Clone)]
+pub struct ArrayMetadata {
+    pub elements: Vec<Box<dyn GraphLiteralMetadata>>,
 }
 
 /// UI message updating the element at `index` within an [`ArrayLiteral`].
@@ -833,7 +839,7 @@ pub struct PreparedArray {
 
 impl GraphValueType for ArrayType {
     type ValueType = ArrayLiteral;
-    type MetadataType = ();
+    type MetadataType = ArrayMetadata;
     type PreparedShaderType = PreparedArray;
     type Message = ArrayLiteralUpdateMessage;
 
@@ -959,15 +965,8 @@ impl GraphValueType for ArrayType {
             .elements
             .iter()
             .map(|element| {
-                if element.ty().id() != self.element_type.id() {
-                    bail!(
-                        "Array literal element type is {}, expected {}",
-                        element.ty().id().id,
-                        self.element_type.id().id
-                    );
-                }
                 self.element_type
-                    .prepare_to_shader(element.value(), device, queue)
+                    .prepare_to_shader(element.as_ref(), device, queue)
             })
             .collect::<Result<Vec<_>>>()?;
         let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor {
@@ -996,14 +995,19 @@ impl GraphValueType for ArrayType {
 
     fn default_literal(&self) -> Self::ValueType {
         ArrayLiteral {
-            elements: vec![
-                GraphLiteral::new_boxed_default(self.element_type.clone());
-                self.len as usize
-            ],
+            elements: (0..self.len)
+                .map(|_| self.element_type.default_literal())
+                .collect(),
         }
     }
 
-    fn default_metadata(&self) -> Self::MetadataType {}
+    fn default_metadata(&self) -> Self::MetadataType {
+        ArrayMetadata {
+            elements: (0..self.len)
+                .map(|_| self.element_type.default_metadata())
+                .collect(),
+        }
+    }
 
     fn wgsl_variable_type_name(&self) -> Option<&'static str> {
         None
@@ -1012,22 +1016,22 @@ impl GraphValueType for ArrayType {
     fn view_literal<'a>(
         &self,
         data: &'a Self::ValueType,
-        _metadata: &'a Self::MetadataType,
+        metadata: &'a Self::MetadataType,
         assets: &AssetRegistry,
     ) -> Element<'static, Self::Message, GraphTheme, GraphRenderer> {
         let elements = data
             .elements
             .iter()
+            .zip(&metadata.elements)
             .enumerate()
-            .map(|(index, element)| {
+            .map(|(index, (value, metadata))| {
                 row![
                     label(index.to_string()).width(24).muted(),
-                    element
-                        .ty()
+                    self.element_type
                         .view_literal(
                             GraphInputSlotId::new(Uuid::nil()),
-                            element.value(),
-                            element.metadata(),
+                            value.as_ref(),
+                            metadata.as_ref(),
                             assets
                         )
                         .map(move |message| ArrayLiteralUpdateMessage { index, message }),
@@ -1042,13 +1046,22 @@ impl GraphValueType for ArrayType {
     fn update_literal(
         &self,
         data: &mut Self::ValueType,
-        _metadata: &mut Self::MetadataType,
+        metadata: &mut Self::MetadataType,
         message: Self::Message,
     ) {
-        data.elements
+        let value = data
+            .elements
             .get_mut(message.index)
-            .expect("array literal update index is valid")
-            .update(message.message);
+            .expect("array literal update index is valid");
+        let element_metadata = metadata
+            .elements
+            .get_mut(message.index)
+            .expect("array metadata update index is valid");
+        self.element_type.update_literal(
+            value.as_mut(),
+            element_metadata.as_mut(),
+            message.message,
+        );
     }
 
     fn literal_to_code(&self, _data: &Self::ValueType) -> Option<Expression> {
@@ -1070,14 +1083,8 @@ impl GraphValueType for ArrayType {
         data.elements
             .iter()
             .map(|element| {
-                if element.ty().id() != self.element_type.id() {
-                    bail!(
-                        "Array literal element type is {}, expected {}",
-                        element.ty().id().id,
-                        self.element_type.id().id
-                    );
-                }
-                self.element_type.serialize_literal(element.value(), assets)
+                self.element_type
+                    .serialize_literal(element.as_ref(), assets)
             })
             .collect::<Result<Vec<_>>>()
             .map(toml::Value::Array)
@@ -1101,26 +1108,43 @@ impl GraphValueType for ArrayType {
         }
         let elements = values
             .into_iter()
-            .map(|value| {
-                self.element_type
-                    .deserialize_literal(value, assets)
-                    .map(|value| {
-                        GraphLiteral::new_boxed(
-                            value,
-                            self.element_type.default_metadata(),
-                            self.element_type.clone(),
-                        )
-                    })
-            })
+            .map(|value| self.element_type.deserialize_literal(value, assets))
             .collect::<Result<_>>()?;
         Ok(ArrayLiteral { elements })
     }
 
-    fn serialize_metadata(&self, _metadata: &Self::MetadataType) -> Result<toml::Value> {
-        Ok(toml::Value::Table(Default::default()))
+    fn serialize_metadata(&self, metadata: &Self::MetadataType) -> Result<toml::Value> {
+        if metadata.elements.len() != self.len as usize {
+            bail!(
+                "Array metadata has {} elements, expected {}",
+                metadata.elements.len(),
+                self.len
+            );
+        }
+        metadata
+            .elements
+            .iter()
+            .map(|element| self.element_type.serialize_metadata(element.as_ref()))
+            .collect::<Result<Vec<_>>>()
+            .map(toml::Value::Array)
     }
 
-    fn deserialize_metadata(&self, _value: toml::Value) -> Result<Self::MetadataType> {
-        Ok(())
+    fn deserialize_metadata(&self, deserializer: toml::Value) -> Result<Self::MetadataType> {
+        let values = match deserializer {
+            toml::Value::Array(values) => values,
+            _ => bail!("Array metadata must be an array"),
+        };
+        if values.len() != self.len as usize {
+            bail!(
+                "Array metadata has {} elements, expected {}",
+                values.len(),
+                self.len
+            );
+        }
+        let elements = values
+            .into_iter()
+            .map(|value| self.element_type.deserialize_metadata(value))
+            .collect::<Result<_>>()?;
+        Ok(ArrayMetadata { elements })
     }
 }

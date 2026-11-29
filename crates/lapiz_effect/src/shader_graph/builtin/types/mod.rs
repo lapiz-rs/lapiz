@@ -110,7 +110,7 @@ mod tests {
         builtin::types::{
             atomic::{ArrayAtomicI32Type, ArrayAtomicU32Type, AtomicI32Type, AtomicU32Type},
             compound::{ColorType, RectType},
-            handle::{ArrayType, LayerType, TextureType},
+            handle::{ArrayMetadata, ArrayType, LayerType, TextureType},
             primitive::{BoolType, F32Metadata, F32Type, I32Metadata, I32Type, U32Type},
             vector::{ComponentMetadata, Vec2FType, Vec3IType, Vec4UType},
         },
@@ -133,10 +133,61 @@ mod tests {
         assert_unit_metadata_roundtrip(&LayerType {
             texel_type: TexelType::RGBA8,
         });
-        assert_unit_metadata_roundtrip(&ArrayType {
+    }
+
+    #[test]
+    fn array_metadata_roundtrips_and_validates_length() {
+        let array_ty = ArrayType {
             element_type: Arc::new(F32Type),
             len: 2,
-        });
+        };
+        let metadata = ArrayMetadata {
+            elements: vec![
+                Box::new(F32Metadata::zero_to_one()),
+                Box::new(
+                    F32Metadata::new(-10.0, 50.0)
+                        .step(0.5)
+                        .logarithmic()
+                        .allow_beyond_range(),
+                ),
+            ],
+        };
+
+        let serialized = array_ty.serialize_metadata(&metadata).unwrap();
+        let deserialized = array_ty.deserialize_metadata(serialized).unwrap();
+        assert_eq!(deserialized.elements.len(), 2);
+
+        let first = deserialized.elements[0]
+            .downcast_ref::<F32Metadata>()
+            .unwrap();
+        assert_eq!(first.min, 0.0);
+        assert_eq!(first.max, 1.0);
+        assert_eq!(first.step, 0.01);
+        assert!(!first.logarithmic);
+        assert!(!first.allow_beyond_range);
+
+        let second = deserialized.elements[1]
+            .downcast_ref::<F32Metadata>()
+            .unwrap();
+        assert_eq!(second.min, -10.0);
+        assert_eq!(second.max, 50.0);
+        assert_eq!(second.step, 0.5);
+        assert!(second.logarithmic);
+        assert!(second.allow_beyond_range);
+
+        let shorter = ArrayType {
+            element_type: Arc::new(F32Type),
+            len: 1,
+        };
+        let serialized_one = shorter
+            .serialize_metadata(&shorter.default_metadata())
+            .unwrap();
+        assert!(array_ty.deserialize_metadata(serialized_one).is_err());
+        assert!(
+            array_ty
+                .deserialize_metadata(toml::Value::Table(Default::default()))
+                .is_err()
+        );
     }
 
     #[test]
