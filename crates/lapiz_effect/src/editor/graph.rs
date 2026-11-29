@@ -32,19 +32,15 @@ use lapiz_widgets::{
 };
 use uuid::Uuid;
 
-use crate::shader_graph::{
-    GraphElement, GraphRenderer, GraphTheme,
+use crate::{
     editor::slot::{GraphSlotId, GraphSlotPinPositionCollection},
-    graph::{
-        Graph, GraphResources,
+    shader_graph::{
+        GraphElement, GraphRenderer, GraphTheme,
+        graph::{Graph, GraphResources},
         node::{ErasedGraphNodeMessage, GraphNodeData, GraphNodeId},
         slot::{GraphInputSlotId, GraphOutputSlotId, GraphSlots},
     },
 };
-
-pub mod parameters;
-pub mod slot;
-pub mod types;
 
 pub const NODE_WIDTH: f32 = 200.0;
 

@@ -16,27 +16,24 @@ use crate::{
         EffectOutputSlotId, EffectPassDispatchStrategy, EffectPassInputSlotId,
         EffectPassOutputSlotId,
     },
+    editor::types::GraphTypeSelector,
     random_oklch_hue_chroma,
     render::{pass_input_ident, pass_output_ident},
     shader_graph::{
         GraphElement,
         builtin::types::{primitive::U32Type, vector::Vec2IType},
-        editor::types::GraphTypeSelector,
-        graph::{
-            GraphResources,
-            node::{
-                GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError,
-                GraphNodeCreateSlotsContext, GraphNodeDefaultStateContext, GraphNodeInputDef,
-                GraphNodeInputSource, GraphNodeOutputDef, GraphNodeOutputTarget,
-                GraphNodeUpdateContext, GraphNodeViewContext, PassInput, PassInputChoice,
-                PassOutputChoice, PassOutputDef,
-            },
-            slot::{
-                ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphDefaultInputSlot,
-                GraphDefaultOutputSlot,
-            },
+        graph::GraphResources,
+        node::{
+            GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
+            GraphNodeDefaultStateContext, GraphNodeInputDef, GraphNodeInputSource,
+            GraphNodeOutputDef, GraphNodeOutputTarget, GraphNodeUpdateContext,
+            GraphNodeViewContext, PassInput, PassInputChoice, PassOutputChoice, PassOutputDef,
         },
         save::GraphSerializable,
+        slot::{
+            ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphDefaultInputSlot,
+            GraphDefaultOutputSlot,
+        },
     },
 };
 

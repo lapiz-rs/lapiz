@@ -7,16 +7,17 @@ use indexmap::IndexMap;
 use lapiz_assets::{AssetAppExt as _, asset::AssetId, store::AssetRegistry};
 use lapiz_effect::{
     asset::{EffectInputSlotId, EffectOutputSlotId, EffectPassDispatchStrategy, EffectPassId},
-    editor::{EffectEditor, EffectEditorMessage},
+    editor::{
+        EffectEditor, EffectEditorMessage,
+        graph::GraphEditor,
+        parameters::{ParametersEditor, ParametersEditorMessage},
+    },
     instance::{EffectInputSlot, EffectInstance, EffectOutputSlot, EffectPass},
     shader_graph::{
         GraphElement,
         builtin::types::{handle::LayerType, primitive::F32Type},
-        editor::{
-            GraphEditor,
-            parameters::{ParametersEditor, ParametersEditorMessage},
-        },
-        graph::{Graph, GraphResources, slot::ErasedGraphValueType},
+        graph::{Graph, GraphResources},
+        slot::ErasedGraphValueType,
     },
 };
 use lapiz_i18n::t;

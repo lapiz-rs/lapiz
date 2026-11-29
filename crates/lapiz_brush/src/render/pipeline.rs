@@ -12,11 +12,9 @@ use lapiz_effect::shader_graph::{
         handle::{LayerReference, LayerType, PreparedLayer},
         layer_bounds_ident,
     },
-    graph::{
-        Graph, GraphVarIdentGenerator,
-        slot::{ErasedGraphValueType, GraphShaderStage, GraphValueType},
-        variable::GraphShaderLiteral,
-    },
+    graph::{Graph, GraphVarIdentGenerator},
+    slot::{ErasedGraphValueType, GraphShaderStage, GraphValueType},
+    variable::GraphShaderLiteral,
 };
 use lapiz_image::image;
 use lapiz_render::{

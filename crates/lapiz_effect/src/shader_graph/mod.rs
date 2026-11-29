@@ -5,14 +5,19 @@ use lapiz_runtime::{Runtime, plugin::Plugin};
 use toml::{Serializer, de::Deserializer};
 
 use crate::shader_graph::{
-    graph::texture::{ASSET_GRAPH_TEXTURE_STORAGE, GraphTextureStorage},
     save::SerializableGraphFunctionSerializer,
+    texture::{ASSET_GRAPH_TEXTURE_STORAGE, GraphTextureStorage},
 };
 
 pub mod builtin;
-pub mod editor;
+pub mod function;
 pub mod graph;
+pub mod layout;
+pub mod node;
 pub mod save;
+pub mod slot;
+pub mod texture;
+pub mod variable;
 
 pub type GraphSerializer<'a> = Serializer<'a>;
 pub type GraphDeserializer<'a> = Deserializer<'a>;

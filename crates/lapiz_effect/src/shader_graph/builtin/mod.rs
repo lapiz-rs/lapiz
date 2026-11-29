@@ -1,6 +1,6 @@
 use lapiz_image::texel::TexelType;
 
-use crate::shader_graph::graph::{node::GraphNodeRegistry, variable::GraphTypeRegistry};
+use crate::shader_graph::{node::GraphNodeRegistry, variable::GraphTypeRegistry};
 
 pub mod casters;
 pub mod nodes;

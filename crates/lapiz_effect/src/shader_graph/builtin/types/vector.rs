@@ -26,8 +26,8 @@ use crate::{
             },
             push_buffer_binding, push_storage_layout,
         },
-        graph::slot::{GraphShaderStage, GraphValueType},
         save::GraphValueTypeId,
+        slot::{GraphShaderStage, GraphValueType},
     },
 };
 

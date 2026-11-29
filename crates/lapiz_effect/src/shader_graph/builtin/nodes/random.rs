@@ -13,13 +13,11 @@ use crate::{
             primitive::{F32Metadata, F32Type},
             vector::Vec2FType,
         },
-        graph::{
-            node::{
-                GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
-                StatelessCommonGraphNode,
-            },
-            slot::{GraphDefaultInputSlot, GraphDefaultOutputSlot},
+        node::{
+            GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
+            StatelessCommonGraphNode,
         },
+        slot::{GraphDefaultInputSlot, GraphDefaultOutputSlot},
     },
 };
 

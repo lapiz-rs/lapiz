@@ -15,14 +15,12 @@ use crate::{
             primitive::{F32Metadata, F32Type},
             vector::{ComponentMetadata, Vec2FType},
         },
-        graph::{
-            node::{
-                ExtraShaderBody, GraphNodeCodeGenContext, GraphNodeCodeGenError,
-                GraphNodeCreateSlotsContext, GraphNodeInjectShaderBodyContext,
-                StatelessCommonGraphNode,
-            },
-            slot::{GraphDefaultInputSlot, GraphDefaultOutputSlot},
+        node::{
+            ExtraShaderBody, GraphNodeCodeGenContext, GraphNodeCodeGenError,
+            GraphNodeCreateSlotsContext, GraphNodeInjectShaderBodyContext,
+            StatelessCommonGraphNode,
         },
+        slot::{GraphDefaultInputSlot, GraphDefaultOutputSlot},
     },
 };
 

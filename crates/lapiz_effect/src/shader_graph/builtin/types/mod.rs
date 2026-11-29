@@ -11,7 +11,7 @@ use wesl::syntax::{
 use wesl_quote::quote_declaration;
 use wgpu::{Buffer, BufferDescriptor, BufferUsages, Device};
 
-use crate::shader_graph::graph::slot::GraphShaderStage;
+use crate::shader_graph::slot::GraphShaderStage;
 
 pub mod atomic;
 pub mod compound;
@@ -114,7 +114,7 @@ mod tests {
             primitive::{BoolType, F32Metadata, F32Type, I32Metadata, I32Type, U32Type},
             vector::{ComponentMetadata, Vec2FType, Vec3IType, Vec4UType},
         },
-        graph::slot::GraphValueType,
+        slot::GraphValueType,
     };
 
     fn assert_unit_metadata_roundtrip(ty: &impl GraphValueType<MetadataType = ()>) {

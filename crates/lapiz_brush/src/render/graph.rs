@@ -28,22 +28,20 @@ use lapiz_effect::{
                 vector::{ComponentMetadata, Vec2FType},
             },
         },
-        graph::{
-            GraphResources,
-            node::{
-                ExtraShaderBody, GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError,
-                GraphNodeCreateSlotsContext, GraphNodeDefaultStateContext,
-                GraphNodeInjectShaderBodyContext, GraphNodeOutputDef, GraphNodeOutputTarget,
-                GraphNodeRegistry, GraphNodeUpdateContext, GraphNodeViewContext, PassOutputChoice,
-                StatelessCommonGraphNode, stateless,
-            },
-            slot::{
-                ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphDefaultInputSlot,
-                GraphDefaultOutputSlot, GraphShaderStage, GraphValueType,
-            },
-            variable::GraphTypeRegistry,
+        graph::GraphResources,
+        node::{
+            ExtraShaderBody, GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError,
+            GraphNodeCreateSlotsContext, GraphNodeDefaultStateContext,
+            GraphNodeInjectShaderBodyContext, GraphNodeOutputDef, GraphNodeOutputTarget,
+            GraphNodeRegistry, GraphNodeUpdateContext, GraphNodeViewContext, PassOutputChoice,
+            StatelessCommonGraphNode, stateless,
         },
         save::GraphValueTypeId,
+        slot::{
+            ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphDefaultInputSlot,
+            GraphDefaultOutputSlot, GraphShaderStage, GraphValueType,
+        },
+        variable::GraphTypeRegistry,
     },
 };
 use lapiz_image::{blend_modes::BlendMode, texel::TexelType};

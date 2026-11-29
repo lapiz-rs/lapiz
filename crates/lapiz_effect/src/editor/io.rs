@@ -13,9 +13,8 @@ use crate::{
     asset::{EffectInputSlotId, EffectOutputSlotId},
     instance::{EffectInputSlot, EffectInstance, EffectOutputSlot},
     shader_graph::{
-        GraphElement, GraphRenderer, GraphTheme,
-        builtin::nodes::pass_io::TypeChoice,
-        graph::{slot::ErasedGraphValueType, variable::GraphTypeRegistry},
+        GraphElement, GraphRenderer, GraphTheme, builtin::nodes::pass_io::TypeChoice,
+        slot::ErasedGraphValueType, variable::GraphTypeRegistry,
     },
 };
 

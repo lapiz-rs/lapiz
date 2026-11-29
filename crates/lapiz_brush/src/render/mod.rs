@@ -18,10 +18,8 @@ use lapiz_canvas::{CanvasAppExt as _, CanvasId};
 use lapiz_color::ForegroundBackgroundColorExt as _;
 use lapiz_effect::shader_graph::{
     builtin::types::handle::{LayerReference, LayerType, PreparedLayer, PreparedLayerPixels},
-    graph::{
-        slot::{ErasedGraphValueType, GraphShaderStage, GraphValueType},
-        variable::{GraphLiteral, GraphShaderLiteral, GraphShaderLiteralValue},
-    },
+    slot::{ErasedGraphValueType, GraphShaderStage, GraphValueType},
+    variable::{GraphLiteral, GraphShaderLiteral, GraphShaderLiteralValue},
 };
 use lapiz_image::{
     composite::PixelPreviewOverrider,

@@ -29,48 +29,48 @@ fn generate_graph_node_impl(
     let (impl_generics, _, where_clause) = generics.split_for_impl();
 
     quote! {
-        impl #impl_generics #graph_path::graph::node::GraphNode
+        impl #impl_generics #graph_path::node::GraphNode
             for #self_ty
             #where_clause
         {
-            type State = #graph_path::graph::node::StatelessState;
-            type Message = #graph_path::graph::slot::ErasedGraphLiteralUpdateMessage;
+            type State = #graph_path::node::StatelessState;
+            type Message = #graph_path::slot::ErasedGraphLiteralUpdateMessage;
 
             fn id(&self) -> &'static str {
-                <Self as #graph_path::graph::node::StatelessCommonGraphNode>::id(self)
+                <Self as #graph_path::node::StatelessCommonGraphNode>::id(self)
             }
 
             fn default_state(
                 &self,
-                _ctx: #graph_path::graph::node::GraphNodeDefaultStateContext<'_>,
+                _ctx: #graph_path::node::GraphNodeDefaultStateContext<'_>,
             ) -> Self::State {
-                #graph_path::graph::node::StatelessState::default()
+                #graph_path::node::StatelessState::default()
             }
 
             fn header_hue_chroma(&self) -> (f32, f32) {
-                <Self as #graph_path::graph::node::StatelessCommonGraphNode>::header_hue_chroma(self)
+                <Self as #graph_path::node::StatelessCommonGraphNode>::header_hue_chroma(self)
             }
 
             fn create_inputs(
                 &self,
                 _state: &Self::State,
-                ctx: #graph_path::graph::node::GraphNodeCreateSlotsContext<'_>,
-            ) -> ::std::vec::Vec<#graph_path::graph::slot::GraphDefaultInputSlot> {
-                <Self as #graph_path::graph::node::StatelessCommonGraphNode>::create_inputs(self, ctx)
+                ctx: #graph_path::node::GraphNodeCreateSlotsContext<'_>,
+            ) -> ::std::vec::Vec<#graph_path::slot::GraphDefaultInputSlot> {
+                <Self as #graph_path::node::StatelessCommonGraphNode>::create_inputs(self, ctx)
             }
 
             fn create_outputs(
                 &self,
                 _state: &Self::State,
-                ctx: #graph_path::graph::node::GraphNodeCreateSlotsContext<'_>,
-            ) -> ::std::vec::Vec<#graph_path::graph::slot::GraphDefaultOutputSlot> {
-                <Self as #graph_path::graph::node::StatelessCommonGraphNode>::create_outputs(self, ctx)
+                ctx: #graph_path::node::GraphNodeCreateSlotsContext<'_>,
+            ) -> ::std::vec::Vec<#graph_path::slot::GraphDefaultOutputSlot> {
+                <Self as #graph_path::node::StatelessCommonGraphNode>::create_outputs(self, ctx)
             }
 
             fn view<'a>(
                 &self,
                 _state: &'a Self::State,
-                ctx: #graph_path::graph::node::GraphNodeViewContext<'a>,
+                ctx: #graph_path::node::GraphNodeViewContext<'a>,
             ) -> #graph_path::GraphElement<'a, Self::Message> {
                 ctx.view_all_slots(::std::convert::identity)
             }
@@ -79,7 +79,7 @@ fn generate_graph_node_impl(
                 &self,
                 _state: &mut Self::State,
                 message: Self::Message,
-                mut ctx: #graph_path::graph::node::GraphNodeUpdateContext<'_>,
+                mut ctx: #graph_path::node::GraphNodeUpdateContext<'_>,
             ) {
                 ctx.update_literal(message);
             }
@@ -87,36 +87,36 @@ fn generate_graph_node_impl(
             fn extra_shader_body(
                 &self,
                 _state: &Self::State,
-                ctx: #graph_path::graph::node::GraphNodeInjectShaderBodyContext<'_>,
+                ctx: #graph_path::node::GraphNodeInjectShaderBodyContext<'_>,
             ) {
-                <Self as #graph_path::graph::node::StatelessCommonGraphNode>::extra_shader_body(self, ctx);
+                <Self as #graph_path::node::StatelessCommonGraphNode>::extra_shader_body(self, ctx);
             }
 
             fn generate_code(
                 &self,
                 _state: &Self::State,
-                ctx: #graph_path::graph::node::GraphNodeCodeGenContext<'_>,
+                ctx: #graph_path::node::GraphNodeCodeGenContext<'_>,
             ) -> ::std::result::Result<
                 ::std::string::String,
-                #graph_path::graph::node::GraphNodeCodeGenError,
+                #graph_path::node::GraphNodeCodeGenError,
             > {
-                <Self as #graph_path::graph::node::StatelessCommonGraphNode>::generate_code(self, ctx)
+                <Self as #graph_path::node::StatelessCommonGraphNode>::generate_code(self, ctx)
             }
 
             fn update_signature(
                 &self,
                 _state: &Self::State,
-                ctx: #graph_path::graph::node::GraphNodeUpdateSignatureContext<'_>,
+                ctx: #graph_path::node::GraphNodeUpdateSignatureContext<'_>,
             ) {
-                <Self as #graph_path::graph::node::StatelessCommonGraphNode>::update_signature(self, ctx);
+                <Self as #graph_path::node::StatelessCommonGraphNode>::update_signature(self, ctx);
             }
 
-            fn as_pass_input(&self, _state: &Self::State) -> Option<#graph_path::graph::node::GraphNodeInputDef> {
-                <Self as #graph_path::graph::node::StatelessCommonGraphNode>::as_pass_input(self)
+            fn as_pass_input(&self, _state: &Self::State) -> Option<#graph_path::node::GraphNodeInputDef> {
+                <Self as #graph_path::node::StatelessCommonGraphNode>::as_pass_input(self)
             }
 
-            fn as_pass_output(&self, _state: &Self::State) -> Option<#graph_path::graph::node::GraphNodeOutputDef> {
-                <Self as #graph_path::graph::node::StatelessCommonGraphNode>::as_pass_output(self)
+            fn as_pass_output(&self, _state: &Self::State) -> Option<#graph_path::node::GraphNodeOutputDef> {
+                <Self as #graph_path::node::StatelessCommonGraphNode>::as_pass_output(self)
             }
         }
     }

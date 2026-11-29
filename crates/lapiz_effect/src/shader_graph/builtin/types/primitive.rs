@@ -28,11 +28,9 @@ use crate::{
     shader_graph::{
         GraphRenderer, GraphTheme,
         builtin::types::{prepare_uniform_storage, push_buffer_binding, push_storage_layout},
-        graph::{
-            node::GraphNodeCodeGenContext,
-            slot::{GraphShaderStage, GraphValueType},
-        },
+        node::GraphNodeCodeGenContext,
         save::GraphValueTypeId,
+        slot::{GraphShaderStage, GraphValueType},
     },
 };
 

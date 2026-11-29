@@ -50,15 +50,13 @@ use crate::{
             primitive::{F32Metadata, F32Type, I32Metadata, I32Type},
             push_buffer_binding, push_storage_layout,
         },
-        graph::{
-            node::GraphNodeCodeGenContext,
-            slot::{
-                ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphDefaultInputSlot,
-                GraphDefaultOutputSlot, GraphInputSlotId, GraphShaderStage, GraphValueType,
-            },
-            variable::{GraphLiteralMetadata, GraphLiteralValue},
-        },
+        node::GraphNodeCodeGenContext,
         save::GraphValueTypeId,
+        slot::{
+            ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphDefaultInputSlot,
+            GraphDefaultOutputSlot, GraphInputSlotId, GraphShaderStage, GraphValueType,
+        },
+        variable::{GraphLiteralMetadata, GraphLiteralValue},
     },
 };
 

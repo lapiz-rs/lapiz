@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     asset::{EffectPassDispatchStrategy, EffectPassId},
+    editor::graph::{GraphEditor, GraphEditorMessage},
     instance::{EffectInstance, EffectPass},
     shader_graph::{
         GraphElement, GraphRenderer, GraphTheme,
@@ -19,12 +20,15 @@ use crate::{
             atomic::{ArrayAtomicI32Type, ArrayAtomicU32Type},
             handle::{ArrayType, LayerType},
         },
-        editor::{GraphEditor, GraphEditorMessage},
         graph::{Graph, GraphResources},
     },
 };
 
+pub mod graph;
 pub mod io;
+pub mod parameters;
+pub mod slot;
+pub mod types;
 
 /// A UI [`Component`] that renders either the multi-pass overview list or the active pass's
 /// [`GraphEditor`] for an [`EffectInstance`].

@@ -25,16 +25,12 @@ use crate::{
             primitive::{F32Metadata, F32Type},
             vector::{ComponentMetadata, Vec2FType},
         },
-        graph::{
-            node::{
-                GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError,
-                GraphNodeCreateSlotsContext, GraphNodeDefaultStateContext, GraphNodeUpdateContext,
-                GraphNodeViewContext, StatelessCommonGraphNode,
-            },
-            slot::{
-                ErasedGraphLiteralUpdateMessage, GraphDefaultInputSlot, GraphDefaultOutputSlot,
-            },
+        node::{
+            GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
+            GraphNodeDefaultStateContext, GraphNodeUpdateContext, GraphNodeViewContext,
+            StatelessCommonGraphNode,
         },
+        slot::{ErasedGraphLiteralUpdateMessage, GraphDefaultInputSlot, GraphDefaultOutputSlot},
     },
 };
 

@@ -5,15 +5,13 @@ use lapiz_effect::{
     effect_nodes, random_oklch_hue_chroma,
     shader_graph::{
         builtin::{builtin_types, types::vector::Vec2IType},
-        graph::{
-            GraphResources,
-            node::{
-                GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
-                GraphNodeRegistry, StatelessCommonGraphNode, stateless,
-            },
-            slot::{GraphDefaultInputSlot, GraphDefaultOutputSlot},
-            variable::GraphTypeRegistry,
+        graph::GraphResources,
+        node::{
+            GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
+            GraphNodeRegistry, StatelessCommonGraphNode, stateless,
         },
+        slot::{GraphDefaultInputSlot, GraphDefaultOutputSlot},
+        variable::GraphTypeRegistry,
     },
 };
 use wesl::syntax::{

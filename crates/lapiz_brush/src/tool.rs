@@ -10,7 +10,7 @@ use lapiz_canvas::{
 };
 use lapiz_effect::{
     asset::EffectInputSlotId,
-    shader_graph::graph::slot::{ErasedGraphLiteralUpdateMessage, GraphInputSlotId},
+    shader_graph::slot::{ErasedGraphLiteralUpdateMessage, GraphInputSlotId},
 };
 use lapiz_i18n::t;
 use lapiz_image::{composite::LayerPreviewOverriders, tile::TileStorageAppExt as _};

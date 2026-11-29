@@ -28,23 +28,20 @@ use wesl::syntax::{
 use wesl_quote::quote_statement;
 
 use crate::{
+    editor::graph::NODE_WIDTH,
     random_oklch_hue_chroma,
     shader_graph::{
         GraphElement, GraphRenderer, GraphTheme,
-        editor::NODE_WIDTH,
-        graph::{
-            GraphResources,
-            node::{
-                GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError,
-                GraphNodeCreateSlotsContext, GraphNodeDefaultStateContext, GraphNodeUpdateContext,
-                GraphNodeViewContext,
-            },
-            slot::{
-                ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphDefaultInputSlot,
-                GraphDefaultOutputSlot, GraphValueType,
-            },
+        graph::GraphResources,
+        node::{
+            GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
+            GraphNodeDefaultStateContext, GraphNodeUpdateContext, GraphNodeViewContext,
         },
         save::GraphSerializable,
+        slot::{
+            ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphDefaultInputSlot,
+            GraphDefaultOutputSlot, GraphValueType,
+        },
     },
 };
 

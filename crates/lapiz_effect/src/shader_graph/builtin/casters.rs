@@ -9,7 +9,7 @@ use crate::shader_graph::{
         primitive::{BoolType, F32Type, I32Type},
         vector::Vec2FType,
     },
-    graph::variable::GraphVariableCaster,
+    variable::GraphVariableCaster,
 };
 
 /// Implicitly casts an [`F32Type`] scalar into a 2D [`Vec2FType`] vector by splatting `(x, x)`.

@@ -10,12 +10,14 @@ use iced_core::{
 use lapiz_assets::store::AssetRegistry;
 use lapiz_widgets::{Id, label, row, space};
 
-use crate::shader_graph::{
-    GraphRenderer, GraphTheme,
-    editor::themed_color,
-    graph::slot::{
-        ErasedGraphLiteralUpdateMessage, GraphInputSlotData, GraphInputSlotId, GraphOutputSlotData,
-        GraphOutputSlotId,
+use crate::{
+    editor::graph::themed_color,
+    shader_graph::{
+        GraphRenderer, GraphTheme,
+        slot::{
+            ErasedGraphLiteralUpdateMessage, GraphInputSlotData, GraphInputSlotId,
+            GraphOutputSlotData, GraphOutputSlotId,
+        },
     },
 };
 
@@ -38,7 +40,7 @@ impl From<GraphOutputSlotId> for GraphSlotId {
     }
 }
 
-/// A widget [`Operation`] that collects the canvas center positions of all [`SlotPin`]s in a [`GraphEditorView`](crate::shader_graph::editor::GraphEditorView).
+/// A widget [`Operation`] that collects the canvas center positions of all [`SlotPin`]s in a [`GraphEditorView`](crate::editor::graph::GraphEditorView).
 #[derive(Default)]
 pub struct GraphSlotPinPositionCollection {
     slots: HashMap<GraphSlotId, Point>,

@@ -29,12 +29,10 @@ use lapiz_effect::{
             },
             types::primitive::F32Type,
         },
-        graph::{
-            Graph, GraphResources,
-            node::{GraphNodeId, GraphNodeRegistry, PassInput, PassOutputDef},
-            slot::ErasedGraphValueType,
-            variable::GraphTypeRegistry,
-        },
+        graph::{Graph, GraphResources},
+        node::{GraphNodeId, GraphNodeRegistry, PassInput, PassOutputDef},
+        slot::ErasedGraphValueType,
+        variable::GraphTypeRegistry,
     },
 };
 use lapiz_widgets::component::component;

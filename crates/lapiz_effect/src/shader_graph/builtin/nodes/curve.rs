@@ -14,16 +14,11 @@ use crate::{
     shader_graph::{
         GraphElement,
         builtin::types::primitive::{F32Metadata, F32Type},
-        graph::{
-            node::{
-                GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError,
-                GraphNodeCreateSlotsContext, GraphNodeDefaultStateContext, GraphNodeUpdateContext,
-                GraphNodeViewContext,
-            },
-            slot::{
-                ErasedGraphLiteralUpdateMessage, GraphDefaultInputSlot, GraphDefaultOutputSlot,
-            },
+        node::{
+            GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
+            GraphNodeDefaultStateContext, GraphNodeUpdateContext, GraphNodeViewContext,
         },
+        slot::{ErasedGraphLiteralUpdateMessage, GraphDefaultInputSlot, GraphDefaultOutputSlot},
     },
 };
 
