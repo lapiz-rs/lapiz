@@ -3,7 +3,7 @@ use std::{
     fs::{self, File},
 };
 
-use bevy_math::{IRect, Rect, UVec2};
+use bevy_math::{IRect, Rect, UVec2, Vec2};
 use iced_core::{Element, Point, Theme, pointer, widget::Void, window};
 use iced_futures::Subscription;
 use iced_runtime::{
@@ -49,7 +49,6 @@ pub struct CanvasDock {
 
     is_mouse_pressed: bool,
     compositor: ImageCompositor,
-    cursor_position: Point,
 
     window_id: RefCell<window::Id>,
     raw_window_id: Option<u64>,
@@ -62,7 +61,6 @@ impl CanvasDock {
             canvas,
             is_mouse_pressed: false,
             compositor: ImageCompositor::default(),
-            cursor_position: Point::default(),
             window_id: RefCell::new(window_id),
             raw_window_id: None,
             monitor_name: None,
@@ -136,6 +134,14 @@ impl CanvasDock {
             );
         })
         .discard()
+    }
+
+    fn update_cursor_position(&mut self, position: Point, globals: &mut Globals) {
+        if let Some(canvas) = globals.canvas_mut(&self.canvas) {
+            canvas.transform.cursor_ws = canvas
+                .transform
+                .window_to_widget(Vec2::new(position.x, position.y));
+        }
     }
 
     fn request_composite(&mut self, globals: &mut Globals, dirty_tiles: Option<IRect>) {
@@ -243,6 +249,16 @@ impl Dock for CanvasDock {
                     return Task::none();
                 }
 
+                match &event {
+                    pointer::Event::PointerEntered { position, .. }
+                    | pointer::Event::PointerMoved { position, .. }
+                    | pointer::Event::PointerPressed { position, .. }
+                    | pointer::Event::PointerReleased { position, .. } => {
+                        self.update_cursor_position(*position, globals);
+                    }
+                    _ => {}
+                }
+
                 globals
                     .update_tool_proxy(&self.canvas, |tool_proxy, globals| {
                         let keyboard_state = globals.global::<KeyboardState>().clone();
@@ -252,7 +268,6 @@ impl Dock for CanvasDock {
                                 if event.is_primary_press() =>
                             {
                                 self.is_mouse_pressed = true;
-                                self.cursor_position = position;
                                 tool_proxy.mouse_pressed(
                                     &keyboard_state,
                                     &PressedMouseState::from_button(position, button),
@@ -263,7 +278,6 @@ impl Dock for CanvasDock {
                                 if event.is_primary_release() =>
                             {
                                 self.is_mouse_pressed = false;
-                                self.cursor_position = position;
                                 tool_proxy.mouse_released(
                                     &keyboard_state,
                                     &PressedMouseState::from_button(position, button),
@@ -271,7 +285,6 @@ impl Dock for CanvasDock {
                                 )
                             }
                             pointer::Event::PointerMoved { position, source } => {
-                                self.cursor_position = position;
                                 if self.is_mouse_pressed {
                                     tool_proxy.mouse_moved_pressing(
                                         &keyboard_state,
@@ -293,7 +306,7 @@ impl Dock for CanvasDock {
                     .map(CanvasDockMessage::ToolFunctionMessage)
             }
             CanvasDockMessage::CanvasFocus(cursor_pos) => {
-                self.cursor_position = cursor_pos;
+                self.update_cursor_position(cursor_pos, globals);
                 globals
                     .global_mut::<CanvasManager>()
                     .set_current(self.canvas);

@@ -20,6 +20,7 @@ use crate::{
     },
     manifest::GlobalActionBindings,
     selection::DeleteSelectionAction,
+    view::{MirrorViewHorizontallyAction, MirrorViewVerticallyAction},
     window::{
         OpenAssetTagEditorAction, OpenBrushEditorAction, OpenSettingsAction,
         OpenShaderFunctionEditorAction, ToggleFilterPanelAction,
@@ -32,6 +33,7 @@ pub mod file;
 pub mod layer;
 pub mod manifest;
 pub mod selection;
+pub mod view;
 pub mod window;
 
 wrapper! {
@@ -72,7 +74,9 @@ impl Plugin for ActionPlugin {
             .add_action_function::<RedoAction>()
             .add_action_function::<GenerateReportAction>()
             .add_action_function::<OpenAboutAction>()
-            .add_action_function::<DebugManualPanicAction>();
+            .add_action_function::<DebugManualPanicAction>()
+            .add_action_function::<MirrorViewHorizontallyAction>()
+            .add_action_function::<MirrorViewVerticallyAction>();
     }
 }
 

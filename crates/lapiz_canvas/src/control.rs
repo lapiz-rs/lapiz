@@ -4,6 +4,7 @@ use glam::{Mat3, Vec2};
 /// Affine transformation and viewport bounds mapping between image pixel coordinates, widget coordinates, and window coordinates.
 #[derive(Default, Debug, Clone)]
 pub struct CanvasTransform {
+    pub cursor_ws: Vec2,
     pub widget_bounds: Rect,
     pub pixel_to_widget: Mat3,
 }
@@ -26,6 +27,22 @@ impl CanvasTransform {
         let new_mat = Mat3::from_translation(center_ws)
             * Mat3::from_scale(Vec2::splat(scale_factor))
             * Mat3::from_translation(-center_ws)
+            * self.pixel_to_widget;
+        self.pixel_to_widget = new_mat;
+    }
+
+    pub fn mirror_x_around(&mut self, center_ws: f32) {
+        let new_mat = Mat3::from_translation(Vec2::new(center_ws, 0.0))
+            * Mat3::from_scale(Vec2::new(-1.0, 1.0))
+            * Mat3::from_translation(Vec2::new(-center_ws, 0.0))
+            * self.pixel_to_widget;
+        self.pixel_to_widget = new_mat;
+    }
+
+    pub fn mirror_y_around(&mut self, center_ws: f32) {
+        let new_mat = Mat3::from_translation(Vec2::new(0.0, center_ws))
+            * Mat3::from_scale(Vec2::new(1.0, -1.0))
+            * Mat3::from_translation(Vec2::new(0.0, -center_ws))
             * self.pixel_to_widget;
         self.pixel_to_widget = new_mat;
     }
