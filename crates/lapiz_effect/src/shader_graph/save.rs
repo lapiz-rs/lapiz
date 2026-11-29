@@ -411,6 +411,7 @@ pub enum SerializableGraphLiteralError {
 #[derive(Serialize, Deserialize, Clone)]
 pub struct SerializableGraphLiteral {
     pub ty: String,
+    pub metadata: toml::Value,
     pub value: toml::Value,
 }
 
@@ -421,6 +422,7 @@ impl SerializableGraphLiteral {
     ) -> Result<SerializableGraphLiteral> {
         Ok(SerializableGraphLiteral {
             ty: literal.ty().id().id,
+            metadata: literal.ty().serialize_metadata(literal.metadata())?,
             value: literal.ty().serialize_literal(literal.value(), assets)?,
         })
     }
@@ -438,7 +440,7 @@ impl SerializableGraphLiteral {
 
         Ok(GraphLiteral::new_boxed(
             literal_value,
-            ty.default_metadata(),
+            ty.deserialize_metadata(self.metadata.clone())?,
             ty.clone(),
         ))
     }

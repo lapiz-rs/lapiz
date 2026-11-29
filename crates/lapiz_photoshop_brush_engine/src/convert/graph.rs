@@ -28,7 +28,7 @@ use lapiz_effect::{
             types::{
                 compound::{ColorType, RectType},
                 handle::{LayerType, TextureType},
-                primitive::{F32Type, I32Type},
+                primitive::{F32Metadata, F32Type, I32Type},
                 vector::Vec2FType,
             },
         },
@@ -191,9 +191,14 @@ impl BrushInputs {
         let opacity_id = EffectInputSlotId::new(Uuid::new_v4());
         let flow_id = EffectInputSlotId::new(Uuid::new_v4());
         let mut inputs = vec![
-            f32_input(size_id, "Size", size.clamp(0.1, 1000.0))?,
-            f32_input(opacity_id, "Opacity", 1.0)?,
-            f32_input(flow_id, "Flow", 1.0)?,
+            f32_input(
+                size_id,
+                "Size",
+                size.clamp(0.1, 1000.0),
+                F32Metadata::new(0.1, 1000.0).logarithmic(),
+            )?,
+            f32_input(opacity_id, "Opacity", 1.0, F32Metadata::zero_to_one())?,
+            f32_input(flow_id, "Flow", 1.0, F32Metadata::zero_to_one())?,
         ];
         let tip_texture = tip_texture
             .map(|asset| {
@@ -244,13 +249,19 @@ impl BrushInputs {
     }
 }
 
-fn f32_input(id: EffectInputSlotId, name: &str, value: f32) -> Result<BrushInputSlot> {
+fn f32_input(
+    id: EffectInputSlotId,
+    name: &str,
+    value: f32,
+    metadata: F32Metadata,
+) -> Result<BrushInputSlot> {
     let ty = Arc::new(F32Type);
     Ok(BrushInputSlot {
         id,
         name: name.into(),
         value: SerializableGraphLiteral {
             ty: GraphValueType::id(ty.as_ref()).id,
+            metadata: toml::Value::try_from(metadata)?,
             value: toml::Value::try_from(value)?,
         },
         ty,
@@ -263,11 +274,16 @@ fn mask_input(id: EffectInputSlotId, name: &str, asset: AssetId<Image>) -> Resul
     });
     let mut value = Map::new();
     value.insert("asset".into(), toml::Value::try_from(asset)?);
+    let metadata = GraphValueType::serialize_metadata(
+        ty.as_ref(),
+        &GraphValueType::default_metadata(ty.as_ref()),
+    )?;
     Ok(BrushInputSlot {
         id,
         name: name.into(),
         value: SerializableGraphLiteral {
             ty: GraphValueType::id(ty.as_ref()).id,
+            metadata,
             value: toml::Value::Table(value),
         },
         ty,
