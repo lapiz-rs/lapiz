@@ -67,7 +67,7 @@ pub struct LapizBrushEngine {
     active_slot: BrushEffectSlot,
     name_buffer: String,
     dirty: bool,
-    revision: u64,
+    preview_revision: u64,
 }
 
 struct SelectedBrush {
@@ -154,7 +154,7 @@ impl BrushEngine for LapizBrushEngine {
             },
             active_slot: BrushEffectSlot::Main,
             dirty: false,
-            revision: 0,
+            preview_revision: 0,
         })
     }
 
@@ -225,7 +225,7 @@ impl BrushEngine for LapizBrushEngine {
                 effect_mut(&mut self.selected.instance, self.active_slot)
                     .update(message, self.selected.resources.get(self.active_slot));
                 if affects_preview {
-                    self.revision = self.revision.wrapping_add(1);
+                    self.preview_revision = self.preview_revision.wrapping_add(1);
                 }
             }
             LapizBrushEngineMessage::Parameters(message) => {
@@ -233,7 +233,7 @@ impl BrushEngine for LapizBrushEngine {
                 apply_parameter_message(&mut self.selected.instance, message);
                 self.dirty = true;
                 if affects_preview {
-                    self.revision = self.revision.wrapping_add(1);
+                    self.preview_revision = self.preview_revision.wrapping_add(1);
                 }
             }
         }
@@ -330,7 +330,7 @@ impl LapizBrushEngine {
         let preview = match self.compile_brush(globals) {
             Ok(brush) => EditorElement::from(
                 BrushPreviewCompiled::new(brush, self.selected.instance.asset_id(), globals)
-                    .generation(self.revision),
+                    .generation(self.preview_revision),
             ),
             Err(error) => EditorElement::from(label(format!("{error:#}")).muted()),
         };
