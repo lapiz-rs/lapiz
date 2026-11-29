@@ -15,6 +15,10 @@ use lapiz_builtin_docks::canvas::{CanvasDock, construct_canvas_dock_id};
 use lapiz_canvas::{
     CanvasAppExt as _, CanvasToolProxyAppExt as _,
     event::{CanvasCreated, CanvasRemoved},
+    tool::{
+        ErasedToolFunctionMessage, GlobalToolBindings, ToolFunction as _, ToolFunctionRegistry,
+        ToolProxies, ToolProxy,
+    },
     tools::PanTool,
 };
 use lapiz_config::Config;
@@ -36,10 +40,6 @@ use lapiz_runtime::{
     global::Globals,
     plugin::Plugin,
     windows::{WindowView, WindowViewId},
-};
-use lapiz_tools::{
-    ErasedToolFunctionMessage, GlobalToolBindings, ToolFunction as _, ToolFunctionRegistry,
-    ToolProxies, ToolProxy,
 };
 use lapiz_undo::{UndoStack, UndoStacks};
 use lapiz_utils::log_err::LogErr as _;
@@ -525,10 +525,8 @@ impl WindowView for MainView {
             MainViewMessage::CanvasCreated(e) => {
                 log::info!("Canvas created: {}", e.id);
 
-                let tool_proxy = ToolProxy::new(globals.global::<ToolFunctionRegistry>());
-                globals
-                    .global_mut::<ToolProxies>()
-                    .insert(*e.id, tool_proxy);
+                let tool_proxy = ToolProxy::new(e.id, globals.global::<ToolFunctionRegistry>());
+                globals.global_mut::<ToolProxies>().insert(e.id, tool_proxy);
                 let (undo_stack, undo_stack_task) = UndoStack::new(*e.id, 200);
                 globals.global_mut::<UndoStacks>().insert(*e.id, undo_stack);
 

@@ -5,8 +5,10 @@ use iced_core::{Element, Theme};
 use iced_runtime::Task;
 use lapiz_assets::{AssetAppExt as _, asset::UntypedAssetId};
 use lapiz_canvas::{
-    CanvasAppExt as _, CanvasUndoStackAppExt as _, command::TileReplaceCommand,
+    CanvasId, CanvasUndoStackAppExt as _,
+    command::TileReplaceCommand,
     event::CanvasUpdated,
+    tool::{ToolFunction, ToolId},
 };
 use lapiz_effect::{
     asset::EffectInputSlotId,
@@ -21,7 +23,6 @@ use lapiz_runtime::{
     event::Event as _,
     global::{Global, Globals},
 };
-use lapiz_tools::{ToolFunction, ToolId};
 use lapiz_undo::QueuedUndoCommand;
 use lapiz_utils::log_err::LogErr as _;
 use lapiz_widgets::{column, flex::Flex, icon, label, panel};
@@ -129,13 +130,11 @@ impl ToolFunction for BrushTool {
     #[tracing::instrument(skip_all, name = "brush_tool_begin")]
     fn begin(
         &mut self,
+        canvas_id: CanvasId,
         _: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
-        let Some(canvas_id) = globals.current_canvas_id() else {
-            return Task::none();
-        };
         if globals.get_global::<CurrentBrushPreset>().is_none() {
             return Task::none();
         }
@@ -159,6 +158,7 @@ impl ToolFunction for BrushTool {
     #[tracing::instrument(skip_all, name = "brush_tool_update")]
     fn update(
         &mut self,
+        _: CanvasId,
         _: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
@@ -182,6 +182,7 @@ impl ToolFunction for BrushTool {
     #[tracing::instrument(skip_all, name = "brush_tool_end")]
     fn end(
         &mut self,
+        _: CanvasId,
         _: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
@@ -198,6 +199,7 @@ impl ToolFunction for BrushTool {
 
     fn handle_message(
         &mut self,
+        _: CanvasId,
         message: Self::Message,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
@@ -287,6 +289,7 @@ impl ToolFunction for BrushTool {
 
     fn tool_option_widget<'a>(
         &'a self,
+        _: CanvasId,
         globals: &'a Globals,
     ) -> Option<Element<'a, Self::Message, Theme, Renderer>> {
         let brush = globals.get_global::<CurrentBrushPreset>()?;

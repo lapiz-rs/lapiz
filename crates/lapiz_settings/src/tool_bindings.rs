@@ -1,8 +1,8 @@
 use iced_core::{Element, Length, Theme, alignment, keyboard::Modifiers};
+use lapiz_canvas::tool::{GlobalToolBindings, ToolFunctionRegistry, ToolId, manifest::ToolBinding};
 use lapiz_i18n::t;
 use lapiz_input::key::KeySequence;
 use lapiz_runtime::{Renderer, global::Globals};
-use lapiz_tools::{GlobalToolBindings, ToolFunctionRegistry, ToolId, manifest::ToolBinding};
 use lapiz_utils::log_err::LogErr as _;
 use lapiz_widgets::{
     button, column, combo_box::ComboBox, context_menu, icon, icon_button, kbd, label, menu, row,

@@ -10,7 +10,9 @@ use iced_core::{
 use iced_wgpu::{Primitive, graphics::Viewport, primitive};
 use indexmap::IndexSet;
 use lapiz_anti_aliasing::fxaa::{FxaaParams, FxaaPipeline};
-use lapiz_canvas::{CanvasAppExt as _, command::TileReplaceCommand, control::CanvasTransform};
+use lapiz_canvas::{
+    CanvasAppExt as _, CanvasId, command::TileReplaceCommand, control::CanvasTransform,
+};
 use lapiz_image::{
     texel::TexelType,
     tile::{
@@ -46,6 +48,7 @@ use wgpu::{
 };
 
 pub fn generate_cmd(
+    canvas_id: CanvasId,
     label: Cow<'static, str>,
     vertices: &[Vec2],
     indices: &[u32],
@@ -53,8 +56,7 @@ pub fn generate_cmd(
     op: SelectionOperation,
     globals: &mut Globals,
 ) -> Option<TileReplaceCommand> {
-    let canvas = globals.current_canvas()?;
-    let canvas_id = canvas.id();
+    let canvas = globals.canvas(&canvas_id)?;
 
     let tiles = globals.tile_storage();
     let device = globals.render_device();

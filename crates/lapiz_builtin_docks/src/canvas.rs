@@ -15,6 +15,7 @@ use lapiz_canvas::{
     CanvasAppExt as _, CanvasId, CanvasManager, CanvasToolProxyAppExt as _,
     event::{CanvasRemoved, CanvasUpdated},
     recent::recent_file_thumbnail_path,
+    tool::ErasedToolFunctionMessage,
     widget::canvas::CanvasWidget,
 };
 use lapiz_dock::dock::{Dock, DockId};
@@ -31,7 +32,6 @@ use lapiz_render::render_context::RenderContextAppExt as _;
 use lapiz_runtime::{
     Renderer, event::Event as _, global::Globals, platform::get_window_monitor_name,
 };
-use lapiz_tools::ErasedToolFunctionMessage;
 use lapiz_utils::log_err::LogErr as _;
 use lapiz_widgets::stack;
 

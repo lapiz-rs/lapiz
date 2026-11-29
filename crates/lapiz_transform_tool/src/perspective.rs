@@ -15,6 +15,7 @@ use lapiz_canvas::{
     command::TileReplaceCommand,
     control::CanvasTransform,
     event::{CanvasActiveLayerChanged, CanvasUpdated},
+    tool::{ChangesTracker, ToolFunction, ToolId},
 };
 use lapiz_i18n::t;
 use lapiz_image::{
@@ -39,7 +40,6 @@ use lapiz_render::{
     wesl_jit,
 };
 use lapiz_runtime::{Renderer, event::Event as _, global::Globals};
-use lapiz_tools::{ChangesTracker, ToolFunction, ToolId};
 use lapiz_undo::BatchedUndoCommand;
 use lapiz_utils::log_err::LogErr as _;
 use lapiz_widgets::{
@@ -275,12 +275,13 @@ impl ToolFunction for PerspectiveTransformTool {
         icon::perspective()
     }
 
-    fn activate(&mut self, _globals: &mut Globals) -> Task<Self::Message> {
+    fn activate(&mut self, _: CanvasId, _globals: &mut Globals) -> Task<Self::Message> {
         Task::done(PerspectiveTransformToolMessage::RequestInit)
     }
 
     fn begin(
         &mut self,
+        _: CanvasId,
         _keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
@@ -310,6 +311,7 @@ impl ToolFunction for PerspectiveTransformTool {
 
     fn update(
         &mut self,
+        _: CanvasId,
         _keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
@@ -336,6 +338,7 @@ impl ToolFunction for PerspectiveTransformTool {
 
     fn end(
         &mut self,
+        _: CanvasId,
         _keyboard: &KeyboardState,
         _mouse: &PressedMouseState,
         _globals: &mut Globals,
@@ -355,7 +358,7 @@ impl ToolFunction for PerspectiveTransformTool {
         Task::none()
     }
 
-    fn undo(&mut self, globals: &mut Globals) -> bool {
+    fn undo(&mut self, _: CanvasId, globals: &mut Globals) -> bool {
         let Some(session) = self.session.as_mut() else {
             return false;
         };
@@ -370,7 +373,7 @@ impl ToolFunction for PerspectiveTransformTool {
         true
     }
 
-    fn redo(&mut self, globals: &mut Globals) -> bool {
+    fn redo(&mut self, _: CanvasId, globals: &mut Globals) -> bool {
         let Some(session) = self.session.as_mut() else {
             return false;
         };
@@ -387,6 +390,7 @@ impl ToolFunction for PerspectiveTransformTool {
 
     fn handle_message(
         &mut self,
+        canvas_id: CanvasId,
         message: Self::Message,
         globals: &mut Globals,
     ) -> Task<Self::Message> {
@@ -396,14 +400,13 @@ impl ToolFunction for PerspectiveTransformTool {
                     commit_transform(session, globals);
                 }
 
-                let Some(canvas) = globals.current_canvas() else {
+                let Some(canvas) = globals.canvas(&canvas_id) else {
                     return Task::none();
                 };
 
                 let device = globals.render_device();
                 let queue = globals.render_queue();
 
-                let canvas_id = canvas.id();
                 let tiles = globals.tile_storage();
 
                 let selection_layer_id = canvas.image.selection_layer();
@@ -548,7 +551,7 @@ impl ToolFunction for PerspectiveTransformTool {
         }
     }
 
-    fn deactivate(&mut self, globals: &mut Globals) -> Task<Self::Message> {
+    fn deactivate(&mut self, _: CanvasId, globals: &mut Globals) -> Task<Self::Message> {
         if let Some(session) = self.session.take() {
             commit_transform(session, globals);
         }
@@ -557,12 +560,13 @@ impl ToolFunction for PerspectiveTransformTool {
 
     fn canvas_overlay<'a>(
         &'a self,
+        canvas_id: CanvasId,
         globals: &'a Globals,
     ) -> Element<'a, Self::Message, Theme, Renderer> {
         let Some(session) = &self.session else {
             return space().into();
         };
-        let Some(canvas) = globals.current_canvas() else {
+        let Some(canvas) = globals.canvas(&canvas_id) else {
             return space().into();
         };
 
@@ -578,6 +582,7 @@ impl ToolFunction for PerspectiveTransformTool {
 
     fn tool_option_widget<'a>(
         &'a self,
+        _: CanvasId,
         _globals: &'a Globals,
     ) -> Option<Element<'a, Self::Message, Theme, Renderer>> {
         let actions = row![

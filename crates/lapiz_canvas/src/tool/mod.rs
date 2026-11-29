@@ -16,9 +16,11 @@ use lapiz_utils::{Deref, DerefMut, log_err::LogErr as _, wrapper};
 use lapiz_widgets::{icon::Icon, space, stack};
 use parse_display::Display;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
-use crate::manifest::{ToolBinding, ToolBindingManifest, ToolBindingManifestConfig};
+use crate::{
+    CanvasId,
+    tool::manifest::{ToolBinding, ToolBindingManifest, ToolBindingManifestConfig},
+};
 
 pub mod manifest;
 
@@ -121,11 +123,12 @@ pub trait ToolFunction: 'static {
 
     fn id() -> ToolId;
     fn icon() -> Icon<'static>;
-    fn activate(&mut self, _: &mut Globals) -> Task<Self::Message> {
+    fn activate(&mut self, _: CanvasId, _: &mut Globals) -> Task<Self::Message> {
         Task::none()
     }
     fn hover(
         &mut self,
+        _: CanvasId,
         _: &KeyboardState,
         _: &HoverMouseState,
         _: &mut Globals,
@@ -134,6 +137,7 @@ pub trait ToolFunction: 'static {
     }
     fn begin(
         &mut self,
+        _: CanvasId,
         _: &KeyboardState,
         _: &PressedMouseState,
         _: &mut Globals,
@@ -142,6 +146,7 @@ pub trait ToolFunction: 'static {
     }
     fn update(
         &mut self,
+        _: CanvasId,
         _: &KeyboardState,
         _: &PressedMouseState,
         _: &mut Globals,
@@ -150,31 +155,42 @@ pub trait ToolFunction: 'static {
     }
     fn end(
         &mut self,
+        _: CanvasId,
         _: &KeyboardState,
         _: &PressedMouseState,
         _: &mut Globals,
     ) -> Task<Self::Message> {
         Task::none()
     }
-    fn undo(&mut self, _: &mut Globals) -> bool {
+    fn undo(&mut self, _: CanvasId, _: &mut Globals) -> bool {
         false
     }
-    fn redo(&mut self, _: &mut Globals) -> bool {
+    fn redo(&mut self, _: CanvasId, _: &mut Globals) -> bool {
         false
     }
-    fn deactivate(&mut self, _: &mut Globals) -> Task<Self::Message> {
+    fn deactivate(&mut self, _: CanvasId, _: &mut Globals) -> Task<Self::Message> {
         Task::none()
     }
-    fn handle_message(&mut self, _: Self::Message, _: &mut Globals) -> Task<Self::Message> {
+    fn handle_message(
+        &mut self,
+        _: CanvasId,
+        _: Self::Message,
+        _: &mut Globals,
+    ) -> Task<Self::Message> {
         Task::none()
     }
     fn tool_option_widget<'a>(
         &'a self,
+        _: CanvasId,
         _: &'a Globals,
     ) -> Option<Element<'a, Self::Message, iced_core::Theme, lapiz_runtime::Renderer>> {
         None
     }
-    fn canvas_overlay<'a>(&'a self, _: &'a Globals) -> Element<'a, Self::Message, Theme, Renderer> {
+    fn canvas_overlay<'a>(
+        &'a self,
+        _: CanvasId,
+        _: &'a Globals,
+    ) -> Element<'a, Self::Message, Theme, Renderer> {
         space().into()
     }
     fn subscription(&self) -> Subscription<Self::Message> {
@@ -185,45 +201,60 @@ pub trait ToolFunction: 'static {
 pub trait ErasedToolFunction: 'static {
     fn id(&self) -> ToolId;
     fn icon(&self) -> Icon<'static>;
-    fn activate(&mut self, globals: &mut Globals) -> Task<ErasedToolFunctionMessage>;
+    fn activate(
+        &mut self,
+        canvas_id: CanvasId,
+        globals: &mut Globals,
+    ) -> Task<ErasedToolFunctionMessage>;
     fn hover(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &HoverMouseState,
         globals: &mut Globals,
     ) -> Task<ErasedToolFunctionMessage>;
     fn begin(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<ErasedToolFunctionMessage>;
     fn update(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<ErasedToolFunctionMessage>;
     fn end(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<ErasedToolFunctionMessage>;
-    fn undo(&mut self, globals: &mut Globals) -> bool;
-    fn redo(&mut self, globals: &mut Globals) -> bool;
-    fn deactivate(&mut self, globals: &mut Globals) -> Task<ErasedToolFunctionMessage>;
+    fn undo(&mut self, canvas_id: CanvasId, globals: &mut Globals) -> bool;
+    fn redo(&mut self, canvas_id: CanvasId, globals: &mut Globals) -> bool;
+    fn deactivate(
+        &mut self,
+        canvas_id: CanvasId,
+        globals: &mut Globals,
+    ) -> Task<ErasedToolFunctionMessage>;
     fn handle_message(
         &mut self,
+        canvas_id: CanvasId,
         message: Box<dyn Any + Send + Sync>,
         globals: &mut Globals,
     ) -> Task<ErasedToolFunctionMessage>;
     fn tool_option_widget<'a>(
         &'a self,
+        canvas_id: CanvasId,
         globals: &'a Globals,
     ) -> Option<Element<'a, ErasedToolFunctionMessage, Theme, Renderer>>;
     fn canvas_overlay<'a>(
         &'a self,
+        canvas_id: CanvasId,
         globals: &'a Globals,
     ) -> Element<'a, ErasedToolFunctionMessage, Theme, Renderer>;
     fn subscription(&self) -> Subscription<ErasedToolFunctionMessage>;
@@ -238,8 +269,12 @@ impl<T: ToolFunction> ErasedToolFunction for T {
         T::icon()
     }
 
-    fn activate(&mut self, globals: &mut Globals) -> Task<ErasedToolFunctionMessage> {
-        self.activate(globals)
+    fn activate(
+        &mut self,
+        canvas_id: CanvasId,
+        globals: &mut Globals,
+    ) -> Task<ErasedToolFunctionMessage> {
+        self.activate(canvas_id, globals)
             .map(move |message| ErasedToolFunctionMessage {
                 tool_id: T::id(),
                 message: Box::new(message),
@@ -248,11 +283,12 @@ impl<T: ToolFunction> ErasedToolFunction for T {
 
     fn hover(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &HoverMouseState,
         globals: &mut Globals,
     ) -> Task<ErasedToolFunctionMessage> {
-        self.hover(keyboard, mouse, globals)
+        self.hover(canvas_id, keyboard, mouse, globals)
             .map(move |message| ErasedToolFunctionMessage {
                 tool_id: T::id(),
                 message: Box::new(message),
@@ -261,11 +297,12 @@ impl<T: ToolFunction> ErasedToolFunction for T {
 
     fn begin(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<ErasedToolFunctionMessage> {
-        self.begin(keyboard, mouse, globals)
+        self.begin(canvas_id, keyboard, mouse, globals)
             .map(move |message| ErasedToolFunctionMessage {
                 tool_id: T::id(),
                 message: Box::new(message),
@@ -274,11 +311,12 @@ impl<T: ToolFunction> ErasedToolFunction for T {
 
     fn update(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<ErasedToolFunctionMessage> {
-        self.update(keyboard, mouse, globals)
+        self.update(canvas_id, keyboard, mouse, globals)
             .map(move |message| ErasedToolFunctionMessage {
                 tool_id: T::id(),
                 message: Box::new(message),
@@ -287,27 +325,32 @@ impl<T: ToolFunction> ErasedToolFunction for T {
 
     fn end(
         &mut self,
+        canvas_id: CanvasId,
         keyboard: &KeyboardState,
         mouse: &PressedMouseState,
         globals: &mut Globals,
     ) -> Task<ErasedToolFunctionMessage> {
-        self.end(keyboard, mouse, globals)
+        self.end(canvas_id, keyboard, mouse, globals)
             .map(move |message| ErasedToolFunctionMessage {
                 tool_id: T::id(),
                 message: Box::new(message),
             })
     }
 
-    fn undo(&mut self, globals: &mut Globals) -> bool {
-        ToolFunction::undo(self, globals)
+    fn undo(&mut self, canvas_id: CanvasId, globals: &mut Globals) -> bool {
+        ToolFunction::undo(self, canvas_id, globals)
     }
 
-    fn redo(&mut self, globals: &mut Globals) -> bool {
-        ToolFunction::redo(self, globals)
+    fn redo(&mut self, canvas_id: CanvasId, globals: &mut Globals) -> bool {
+        ToolFunction::redo(self, canvas_id, globals)
     }
 
-    fn deactivate(&mut self, globals: &mut Globals) -> Task<ErasedToolFunctionMessage> {
-        self.deactivate(globals)
+    fn deactivate(
+        &mut self,
+        canvas_id: CanvasId,
+        globals: &mut Globals,
+    ) -> Task<ErasedToolFunctionMessage> {
+        self.deactivate(canvas_id, globals)
             .map(move |message| ErasedToolFunctionMessage {
                 tool_id: T::id(),
                 message: Box::new(message),
@@ -316,13 +359,14 @@ impl<T: ToolFunction> ErasedToolFunction for T {
 
     fn handle_message(
         &mut self,
+        canvas_id: CanvasId,
         message: Box<dyn Any + Send + Sync>,
         globals: &mut Globals,
     ) -> Task<ErasedToolFunctionMessage> {
         let message = message
             .downcast::<T::Message>()
             .expect("Invalid message type passed to tool function");
-        self.handle_message(*message, globals)
+        self.handle_message(canvas_id, *message, globals)
             .map(move |message| ErasedToolFunctionMessage {
                 tool_id: T::id(),
                 message: Box::new(message),
@@ -331,10 +375,11 @@ impl<T: ToolFunction> ErasedToolFunction for T {
 
     fn tool_option_widget<'a>(
         &'a self,
+        canvas_id: CanvasId,
         globals: &'a Globals,
     ) -> Option<Element<'a, ErasedToolFunctionMessage, Theme, Renderer>> {
         let id = T::id();
-        self.tool_option_widget(globals).map(|e| {
+        self.tool_option_widget(canvas_id, globals).map(|e| {
             e.map(move |message| ErasedToolFunctionMessage {
                 tool_id: id.clone(),
                 message: Box::new(message),
@@ -344,9 +389,10 @@ impl<T: ToolFunction> ErasedToolFunction for T {
 
     fn canvas_overlay<'a>(
         &'a self,
+        canvas_id: CanvasId,
         globals: &'a Globals,
     ) -> Element<'a, ErasedToolFunctionMessage, Theme, Renderer> {
-        self.canvas_overlay(globals)
+        self.canvas_overlay(canvas_id, globals)
             .map(move |message| ErasedToolFunctionMessage {
                 tool_id: T::id(),
                 message: Box::new(message),
@@ -410,13 +456,14 @@ struct State {
 /// held-shortcut tool). When an override tool is active, it takes precedence for input events,
 /// undo/redo, subscriptions, and tool option widgets, while both overlays are stacked on the canvas.
 pub struct ToolProxy {
+    canvas_id: CanvasId,
     current_state: Option<State>,
     override_state: Option<State>,
     tool_functions: HashMap<ToolId, Box<dyn ErasedToolFunction>>,
 }
 
 impl ToolProxy {
-    pub fn new(registry: &ToolFunctionRegistry) -> Self {
+    pub fn new(canvas_id: CanvasId, registry: &ToolFunctionRegistry) -> Self {
         let tool_functions = registry
             .spawners
             .iter()
@@ -424,6 +471,7 @@ impl ToolProxy {
             .collect();
 
         Self {
+            canvas_id,
             current_state: None,
             override_state: None,
             tool_functions,
@@ -447,7 +495,7 @@ impl ToolProxy {
                 self.tool_functions
                     .get_mut(&state.function)
                     .unwrap()
-                    .deactivate(globals)
+                    .deactivate(self.canvas_id, globals)
             })
             .unwrap_or_else(Task::none);
 
@@ -460,7 +508,7 @@ impl ToolProxy {
             .tool_functions
             .get_mut(&tool)
             .unwrap()
-            .activate(globals);
+            .activate(self.canvas_id, globals);
         self.current_state = Some(State {
             function: tool,
             is_updating: false,
@@ -485,7 +533,7 @@ impl ToolProxy {
                 self.tool_functions
                     .get_mut(&state.function)
                     .unwrap()
-                    .deactivate(globals)
+                    .deactivate(self.canvas_id, globals)
             })
             .unwrap_or_else(Task::none);
 
@@ -499,7 +547,7 @@ impl ToolProxy {
                 .tool_functions
                 .get_mut(&tool)
                 .unwrap()
-                .activate(globals);
+                .activate(self.canvas_id, globals);
             self.override_state = Some(State {
                 function: tool,
                 is_updating: false,
@@ -523,10 +571,12 @@ impl ToolProxy {
             return Task::none();
         }
         state.is_updating = true;
-        self.tool_functions
-            .get_mut(&state.function)
-            .unwrap()
-            .begin(keyboard, mouse, globals)
+        self.tool_functions.get_mut(&state.function).unwrap().begin(
+            self.canvas_id,
+            keyboard,
+            mouse,
+            globals,
+        )
     }
 
     pub fn mouse_moved_pressing(
@@ -540,7 +590,7 @@ impl ToolProxy {
         };
         let function = self.tool_functions.get_mut(&state.function).unwrap();
         if state.is_updating {
-            function.update(keyboard, mouse, globals)
+            function.update(self.canvas_id, keyboard, mouse, globals)
         } else {
             Task::none()
         }
@@ -559,7 +609,7 @@ impl ToolProxy {
         if state.is_updating {
             Task::none()
         } else {
-            function.hover(keyboard, mouse, globals)
+            function.hover(self.canvas_id, keyboard, mouse, globals)
         }
     }
 
@@ -576,10 +626,12 @@ impl ToolProxy {
             return Task::none();
         }
         state.is_updating = false;
-        self.tool_functions
-            .get_mut(&state.function)
-            .unwrap()
-            .end(keyboard, mouse, globals)
+        self.tool_functions.get_mut(&state.function).unwrap().end(
+            self.canvas_id,
+            keyboard,
+            mouse,
+            globals,
+        )
     }
 
     pub fn undo(&mut self, globals: &mut Globals) -> bool {
@@ -589,7 +641,7 @@ impl ToolProxy {
         self.tool_functions
             .get_mut(&state.function)
             .unwrap()
-            .undo(globals)
+            .undo(self.canvas_id, globals)
     }
 
     pub fn redo(&mut self, globals: &mut Globals) -> bool {
@@ -599,7 +651,7 @@ impl ToolProxy {
         self.tool_functions
             .get_mut(&state.function)
             .unwrap()
-            .redo(globals)
+            .redo(self.canvas_id, globals)
     }
 
     pub fn handle_message(
@@ -610,7 +662,7 @@ impl ToolProxy {
         let Some(function) = self.tool_functions.get_mut(&message.tool_id) else {
             return Task::none();
         };
-        function.handle_message(message.message, globals)
+        function.handle_message(self.canvas_id, message.message, globals)
     }
 
     pub fn tool_option_widget<'a>(
@@ -622,7 +674,7 @@ impl ToolProxy {
             .override_state
             .as_ref()
             .and_then(|s| self.tool_functions.get(&s.function))
-            .and_then(|f| f.tool_option_widget(globals));
+            .and_then(|f| f.tool_option_widget(self.canvas_id, globals));
         if let Some(widget) = overrider_widget {
             return Some(widget);
         }
@@ -630,7 +682,7 @@ impl ToolProxy {
         self.current_state
             .as_ref()
             .and_then(|s| self.tool_functions.get(&s.function))
-            .and_then(|f| f.tool_option_widget(globals))
+            .and_then(|f| f.tool_option_widget(self.canvas_id, globals))
     }
 
     pub fn canvas_overlay<'a>(
@@ -644,7 +696,7 @@ impl ToolProxy {
                 self.tool_functions
                     .get(&state.function)
                     .unwrap()
-                    .canvas_overlay(globals),
+                    .canvas_overlay(self.canvas_id, globals),
             );
         }
 
@@ -653,7 +705,7 @@ impl ToolProxy {
                 self.tool_functions
                     .get(&state.function)
                     .unwrap()
-                    .canvas_overlay(globals),
+                    .canvas_overlay(self.canvas_id, globals),
             );
         }
 
@@ -685,7 +737,7 @@ impl ToolProxy {
 /// Global collection mapping canvas [`Uuid`]s to their respective [`ToolProxy`] instances.
 #[derive(Default, Deref, DerefMut)]
 pub struct ToolProxies {
-    proxies: HashMap<Uuid, ToolProxy>,
+    proxies: HashMap<CanvasId, ToolProxy>,
 }
 
 impl Global for ToolProxies {}
