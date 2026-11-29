@@ -9,7 +9,7 @@ use lapiz_effect::{
     asset::{EffectInputSlotId, EffectOutputSlotId, EffectPassDispatchStrategy, EffectPassId},
     editor::{
         EffectEditor, EffectEditorMessage,
-        graph::GraphEditor,
+        graph::{GraphEditor, GraphEditorGraphMessage, GraphEditorMessage},
         parameters::{ParametersEditor, ParametersEditorMessage},
     },
     instance::{EffectInputSlot, EffectInstance, EffectOutputSlot, EffectPass},
@@ -36,6 +36,7 @@ use crate::{
     render::graph::{
         MAIN_DAB_BUFFER, OutputMainDabBufferNode, OutputSpacingNode, SPACING_OUTPUT, STROKE_RESULT,
     },
+    widget::BrushPreviewCompiled,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -66,6 +67,7 @@ pub struct LapizBrushEngine {
     active_slot: BrushEffectSlot,
     name_buffer: String,
     dirty: bool,
+    preview_revision: u64,
 }
 
 struct SelectedBrush {
@@ -152,6 +154,7 @@ impl BrushEngine for LapizBrushEngine {
             },
             active_slot: BrushEffectSlot::Main,
             dirty: false,
+            preview_revision: 0,
         })
     }
 
@@ -175,16 +178,21 @@ impl BrushEngine for LapizBrushEngine {
 
     fn editor_view<'a>(
         &'a self,
-        _globals: &'a Globals,
+        globals: &'a Globals,
     ) -> Element<'a, Self::Message, Theme, Renderer> {
-        row![
-            self.view_selected(&self.selected),
-            self.view_parameters(&self.selected)
+        let sidebar = column![
+            self.view_parameters(&self.selected),
+            self.view_preview(globals),
         ]
         .gap(8.0)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+        .width(320)
+        .height(Length::Fill);
+
+        row![self.view_selected(&self.selected), sidebar]
+            .gap(8.0)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
     }
 
     fn editor_update(
@@ -202,12 +210,31 @@ impl BrushEngine for LapizBrushEngine {
                 self.active_slot = slot;
             }
             LapizBrushEngineMessage::Effect(message) => {
+                let affects_preview = !matches!(
+                    message,
+                    EffectEditorMessage::PassRenamed(..)
+                        | EffectEditorMessage::Graph(
+                            _,
+                            GraphEditorMessage {
+                                message: GraphEditorGraphMessage::NodeMoveRequest(..)
+                                    | GraphEditorGraphMessage::Format(..),
+                                ..
+                            },
+                        )
+                );
                 effect_mut(&mut self.selected.instance, self.active_slot)
                     .update(message, self.selected.resources.get(self.active_slot));
+                if affects_preview {
+                    self.preview_revision = self.preview_revision.wrapping_add(1);
+                }
             }
             LapizBrushEngineMessage::Parameters(message) => {
+                let affects_preview = !matches!(message, ParametersEditorMessage::Rename { .. });
                 apply_parameter_message(&mut self.selected.instance, message);
                 self.dirty = true;
+                if affects_preview {
+                    self.preview_revision = self.preview_revision.wrapping_add(1);
+                }
             }
         }
         Task::none()
@@ -294,8 +321,25 @@ impl LapizBrushEngine {
 
         panel(column![label(t!("parameters")).strong(), parameters].gap(6.0))
             .padding(8)
-            .width(320)
+            .width(Length::Fill)
             .height(Length::Fill)
+            .into()
+    }
+
+    fn view_preview<'a>(&'a self, globals: &'a Globals) -> EditorElement<'a> {
+        let preview = match self.compile_brush(globals) {
+            Ok(brush) => EditorElement::from(
+                BrushPreviewCompiled::new(brush, self.selected.instance.asset_id(), globals)
+                    .generation(self.preview_revision),
+            ),
+            Err(error) => EditorElement::from(label(format!("{error:#}")).muted()),
+        };
+
+        panel(preview)
+            .outline()
+            .padding(8)
+            .width(Length::Fill)
+            .height(168)
             .into()
     }
 }
