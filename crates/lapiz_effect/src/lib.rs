@@ -10,7 +10,8 @@ use crate::{
             builtin_nodes, builtin_types,
             nodes::pass_io::{DispatchIndexNode, PassInputNode, PassOutputNode},
         },
-        graph::{node::GraphNodeRegistry, variable::GraphTypeRegistry},
+        node::GraphNodeRegistry,
+        variable::GraphTypeRegistry,
     },
 };
 

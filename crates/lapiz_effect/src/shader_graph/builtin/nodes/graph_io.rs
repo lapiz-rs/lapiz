@@ -7,16 +7,12 @@ use crate::{
     random_oklch_hue_chroma,
     shader_graph::{
         GraphElement,
-        graph::{
-            node::{
-                GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError,
-                GraphNodeCreateSlotsContext, GraphNodeDefaultStateContext, GraphNodeUpdateContext,
-                GraphNodeUpdateSignatureContext, GraphNodeViewContext,
-            },
-            slot::{
-                ErasedGraphLiteralUpdateMessage, GraphDefaultInputSlot, GraphDefaultOutputSlot,
-            },
+        node::{
+            GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
+            GraphNodeDefaultStateContext, GraphNodeUpdateContext, GraphNodeUpdateSignatureContext,
+            GraphNodeViewContext,
         },
+        slot::{ErasedGraphLiteralUpdateMessage, GraphDefaultInputSlot, GraphDefaultOutputSlot},
     },
 };
 

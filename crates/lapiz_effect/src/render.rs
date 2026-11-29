@@ -41,12 +41,10 @@ use crate::{
             handle::{ArrayType, LayerType, PreparedArray, PreparedLayer, PreparedLayerPixels},
             layer_tile_info_ident,
         },
-        graph::{
-            Graph, GraphVarIdentGenerator,
-            node::{GraphNodeInputSource, GraphNodeOutputTarget},
-            slot::{ErasedGraphValueType, GraphShaderStage},
-            variable::GraphShaderLiteral,
-        },
+        graph::{Graph, GraphVarIdentGenerator},
+        node::{GraphNodeInputSource, GraphNodeOutputTarget},
+        slot::{ErasedGraphValueType, GraphShaderStage},
+        variable::GraphShaderLiteral,
     },
 };
 

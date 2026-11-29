@@ -11,8 +11,10 @@ use crate::shader_graph::{
         builtin_nodes, builtin_types,
         nodes::graph_io::{GraphInputNode, GraphOutputNode},
     },
-    graph::{Graph, node::GraphNodeRegistry, variable::GraphTypeRegistry},
+    graph::Graph,
+    node::GraphNodeRegistry,
     save::SerializableGraphFunction,
+    variable::GraphTypeRegistry,
 };
 
 pub static GRAPH_FUNCTION_TYPE_REGISTRY: LazyLock<Arc<GraphTypeRegistry>> =

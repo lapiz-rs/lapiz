@@ -16,11 +16,11 @@ use lapiz_assets::{
 use serde::{Deserialize, Serialize};
 use toml::{de, ser};
 
-use crate::shader_graph::graph::{
-    Graph, GraphResources,
+use crate::shader_graph::{
     function::{
         GRAPH_FUNCTION_NODE_REGISTRY, GRAPH_FUNCTION_TYPE_REGISTRY, GraphFunction, GraphFunctionId,
     },
+    graph::{Graph, GraphResources},
     node::{
         GraphNodeCreateSlotsContext, GraphNodeData, GraphNodeDefaultStateContext, GraphNodeId,
         StatefulGraphNode,

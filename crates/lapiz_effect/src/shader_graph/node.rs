@@ -24,19 +24,17 @@ use wesl::syntax::{Expression, Ident};
 
 use crate::{
     asset::{EffectInputSlotId, EffectOutputSlotId, EffectPassInputSlotId, EffectPassOutputSlotId},
+    editor::slot::{input_slot, output_slot},
     shader_graph::{
         GraphElement,
-        editor::slot::{input_slot, output_slot},
-        graph::{
-            Graph, GraphResources, GraphSignature, GraphVarIdentGenerator,
-            slot::{
-                ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphDefaultInputSlot,
-                GraphDefaultOutputSlot, GraphInputSlotData, GraphInputSlotId, GraphOutputSlotData,
-                GraphOutputSlotId, GraphSlots,
-            },
-            variable::{GraphLiteralValue, GraphVariable},
-        },
+        graph::{Graph, GraphResources, GraphSignature, GraphVarIdentGenerator},
         save::GraphSerializable,
+        slot::{
+            ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphDefaultInputSlot,
+            GraphDefaultOutputSlot, GraphInputSlotData, GraphInputSlotId, GraphOutputSlotData,
+            GraphOutputSlotId, GraphSlots,
+        },
+        variable::{GraphLiteralValue, GraphVariable},
     },
 };
 

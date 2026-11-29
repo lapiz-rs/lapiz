@@ -10,7 +10,7 @@ use parking_lot::RwLock;
 use uuid::Uuid;
 use wesl::syntax::Expression;
 
-use crate::shader_graph::graph::{
+use crate::shader_graph::{
     node::{
         ContextualGraphNodeCodeGenError, ErasedGraphNode, ErasedGraphNodeMessage, ExtraShaderBody,
         GraphNode, GraphNodeCodeGenContext, GraphNodeCreateSlotsContext, GraphNodeData,
@@ -24,13 +24,6 @@ use crate::shader_graph::graph::{
     },
     variable::{GraphLiteralValue, GraphTypeRegistry, GraphVariable},
 };
-
-pub mod function;
-pub mod layout;
-pub mod node;
-pub mod slot;
-pub mod texture;
-pub mod variable;
 
 /// A directed acyclic shader graph composed of interconnected [`GraphNode`] instances and typed slots.
 ///

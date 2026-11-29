@@ -13,17 +13,17 @@ use lapiz_assets::{
     event::AssetEvent,
     loader::AssetSerializer as _,
 };
-use lapiz_effect::shader_graph::{
-    GraphElement,
-    editor::{GraphEditor, GraphEditorMessage},
-    graph::{
-        Graph, GraphResources,
+use lapiz_effect::{
+    editor::graph::{GraphEditor, GraphEditorMessage},
+    shader_graph::{
+        GraphElement,
         function::{
             GRAPH_FUNCTION_NODE_REGISTRY, GRAPH_FUNCTION_TYPE_REGISTRY, GraphFunction,
             GraphFunctionId,
         },
+        graph::{Graph, GraphResources},
+        save::{SerializableGraphFunction, SerializableGraphFunctionSerializer},
     },
-    save::{SerializableGraphFunction, SerializableGraphFunctionSerializer},
 };
 use lapiz_i18n::t;
 use lapiz_runtime::{

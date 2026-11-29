@@ -11,11 +11,9 @@ use crate::shader_graph::{
         handle::ArrayType,
         primitive::{I32Type, U32Type},
     },
-    graph::{
-        slot::{ErasedGraphValueType, GraphValueType},
-        variable::GraphTypeRegistry,
-    },
     save::GraphValueTypeId,
+    slot::{ErasedGraphValueType, GraphValueType},
+    variable::GraphTypeRegistry,
 };
 
 /// A UI component for selecting a [`GraphValueType`] (including fixed-length array variants) from a [`GraphTypeRegistry`].

@@ -11,7 +11,8 @@ use lapiz_effect::{
     render::EffectRenderer,
     shader_graph::{
         builtin::types::handle::{LayerReference, LayerType, PreparedLayer, PreparedLayerPixels},
-        graph::{slot::GraphValueType as _, variable::GraphShaderLiteral},
+        slot::GraphValueType as _,
+        variable::GraphShaderLiteral,
     },
 };
 use lapiz_image::{

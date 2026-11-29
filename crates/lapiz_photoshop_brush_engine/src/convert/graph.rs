@@ -32,12 +32,10 @@ use lapiz_effect::{
                 vector::Vec2FType,
             },
         },
-        graph::{
-            Graph,
-            node::{GraphNode, GraphNodeId, PassInput},
-            slot::{ErasedGraphValueType, GraphValueType},
-        },
+        graph::Graph,
+        node::{GraphNode, GraphNodeId, PassInput},
         save::{SerializableGraph, SerializableGraphLiteral},
+        slot::{ErasedGraphValueType, GraphValueType},
     },
 };
 use lapiz_image::{blend_modes::BlendMode, texel::TexelType};

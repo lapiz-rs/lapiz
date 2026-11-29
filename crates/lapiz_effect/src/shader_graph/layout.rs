@@ -5,7 +5,7 @@ use std::{
 
 use iced_core::{Point, Rectangle, Size};
 
-use crate::shader_graph::graph::{Graph, node::GraphNodeId};
+use crate::shader_graph::{graph::Graph, node::GraphNodeId};
 
 const RANK_GAP: f32 = 120.0;
 const NODE_GAP: f32 = 40.0;

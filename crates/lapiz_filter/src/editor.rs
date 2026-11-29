@@ -10,14 +10,12 @@ use iced_runtime::{
 use lapiz_assets::{AssetAppExt as _, asset::AssetHandle, loader::AssetSerializer as _};
 use lapiz_effect::{
     asset::{EffectInputSlotId, EffectOutputSlotId},
-    editor::{EffectEditor, EffectEditorMessage},
-    instance::{EffectInputSlot, EffectInstance, EffectOutputSlot},
-    shader_graph::{
-        GraphElement,
-        builtin::types::handle::LayerType,
-        editor::parameters::{ParametersEditor, ParametersEditorMessage},
-        graph::GraphResources,
+    editor::{
+        EffectEditor, EffectEditorMessage,
+        parameters::{ParametersEditor, ParametersEditorMessage},
     },
+    instance::{EffectInputSlot, EffectInstance, EffectOutputSlot},
+    shader_graph::{GraphElement, builtin::types::handle::LayerType, graph::GraphResources},
 };
 use lapiz_i18n::t;
 use lapiz_image::texel::TexelType;

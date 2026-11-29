@@ -14,8 +14,8 @@ use crate::shader_graph::{
         atomic::{ArrayAtomicI32Type, ArrayAtomicU32Type},
         handle::ArrayType,
     },
-    graph::slot::{ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphValueType},
     save::GraphValueTypeId,
+    slot::{ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphValueType},
 };
 
 /// A registry of shader graph value types ([`GraphValueType`]) and implicit type casters ([`GraphVariableCaster`]).

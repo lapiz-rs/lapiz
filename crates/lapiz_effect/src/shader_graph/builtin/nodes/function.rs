@@ -15,19 +15,15 @@ use crate::{
     random_oklch_hue_chroma,
     shader_graph::{
         GraphElement,
-        graph::{
-            Graph, GraphResources, GraphVarIdentGenerator,
-            function::{GRAPH_FUNCTION_NODE_REGISTRY, GRAPH_FUNCTION_TYPE_REGISTRY},
-            node::{
-                GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError,
-                GraphNodeCreateSlotsContext, GraphNodeDefaultStateContext,
-                GraphNodeInjectShaderBodyContext, GraphNodeUpdateContext, GraphNodeViewContext,
-            },
-            slot::{
-                ErasedGraphLiteralUpdateMessage, GraphDefaultInputSlot, GraphDefaultOutputSlot,
-            },
+        function::{GRAPH_FUNCTION_NODE_REGISTRY, GRAPH_FUNCTION_TYPE_REGISTRY},
+        graph::{Graph, GraphResources, GraphVarIdentGenerator},
+        node::{
+            GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
+            GraphNodeDefaultStateContext, GraphNodeInjectShaderBodyContext, GraphNodeUpdateContext,
+            GraphNodeViewContext,
         },
         save::{GraphSerializable, SerializableGraphFunction},
+        slot::{ErasedGraphLiteralUpdateMessage, GraphDefaultInputSlot, GraphDefaultOutputSlot},
     },
 };
 

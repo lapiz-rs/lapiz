@@ -15,14 +15,12 @@ use lapiz_effect::{
     render::{EffectRenderer, pass_input_ident, pass_output_ident},
     shader_graph::{
         builtin::types::handle::LayerType,
-        graph::{
-            GraphResources, GraphVarIdentGenerator,
-            function::GraphFunction,
-            node::{GraphNodeInputSource, GraphNodeOutputTarget, GraphNodeRegistry},
-            slot::{ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphShaderStage},
-            variable::{GraphLiteral, GraphShaderLiteral},
-        },
+        function::GraphFunction,
+        graph::{GraphResources, GraphVarIdentGenerator},
+        node::{GraphNodeInputSource, GraphNodeOutputTarget, GraphNodeRegistry},
         save::SerializableGraphLiteral,
+        slot::{ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphShaderStage},
+        variable::{GraphLiteral, GraphShaderLiteral},
     },
 };
 use lapiz_image::{image, texel::TexelType};

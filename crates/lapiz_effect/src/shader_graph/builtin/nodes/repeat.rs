@@ -32,20 +32,17 @@ use crate::{
     shader_graph::{
         GraphElement,
         builtin::types::primitive::{I32Metadata, I32Type},
-        graph::{
-            Graph, GraphResources, GraphVarIdentGenerator,
-            node::{
-                GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError,
-                GraphNodeCreateSlotsContext, GraphNodeDefaultStateContext, GraphNodeRegistry,
-                GraphNodeUpdateContext, GraphNodeUpdateSignatureContext, GraphNodeViewContext,
-                StatelessCommonGraphNode,
-            },
-            slot::{
-                ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphDefaultInputSlot,
-                GraphDefaultOutputSlot, GraphValueType,
-            },
+        graph::{Graph, GraphResources, GraphVarIdentGenerator},
+        node::{
+            GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
+            GraphNodeDefaultStateContext, GraphNodeRegistry, GraphNodeUpdateContext,
+            GraphNodeUpdateSignatureContext, GraphNodeViewContext, StatelessCommonGraphNode,
         },
         save::{GraphSerializable, SerializableGraph},
+        slot::{
+            ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphDefaultInputSlot,
+            GraphDefaultOutputSlot, GraphValueType,
+        },
     },
 };
 

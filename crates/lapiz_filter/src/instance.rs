@@ -7,9 +7,8 @@ use lapiz_effect::{
     asset::EffectInputSlotId,
     instance::EffectInstance,
     shader_graph::{
-        builtin::types::handle::LayerType,
-        graph::{GraphResources, slot::ErasedGraphLiteralUpdateMessage, variable::GraphLiteral},
-        save::SerializableGraphLiteral,
+        builtin::types::handle::LayerType, graph::GraphResources, save::SerializableGraphLiteral,
+        slot::ErasedGraphLiteralUpdateMessage, variable::GraphLiteral,
     },
 };
 

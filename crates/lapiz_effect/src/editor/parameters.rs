@@ -10,10 +10,10 @@ use lapiz_widgets::{
 };
 use uuid::Uuid;
 
-use crate::shader_graph::{
-    GraphElement, GraphRenderer, GraphTheme,
+use crate::{
     editor::types::GraphTypeSelector,
-    graph::{
+    shader_graph::{
+        GraphElement, GraphRenderer, GraphTheme,
         slot::{ErasedGraphLiteralUpdateMessage, ErasedGraphValueType, GraphInputSlotId},
         variable::{GraphLiteral, GraphTypeRegistry},
     },

@@ -24,13 +24,9 @@ use crate::{
             primitive::{I32Metadata, I32Type, U32Type},
             push_buffer_binding, write_storage_buffer,
         },
-        graph::{
-            node::GraphNodeCodeGenContext,
-            slot::{
-                GraphDefaultInputSlot, GraphDefaultOutputSlot, GraphShaderStage, GraphValueType,
-            },
-        },
+        node::GraphNodeCodeGenContext,
         save::GraphValueTypeId,
+        slot::{GraphDefaultInputSlot, GraphDefaultOutputSlot, GraphShaderStage, GraphValueType},
     },
 };
 

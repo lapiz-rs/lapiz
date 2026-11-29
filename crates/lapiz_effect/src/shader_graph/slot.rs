@@ -25,13 +25,9 @@ use wgpu::{Device, Queue};
 
 use crate::shader_graph::{
     GraphElement,
-    graph::{
-        node::{GraphNodeCodeGenContext, GraphNodeId},
-        variable::{
-            GraphLiteral, GraphLiteralMetadata, GraphLiteralValue, GraphShaderLiteralValue,
-        },
-    },
+    node::{GraphNodeCodeGenContext, GraphNodeId},
     save::GraphValueTypeId,
+    variable::{GraphLiteral, GraphLiteralMetadata, GraphLiteralValue, GraphShaderLiteralValue},
 };
 
 wrapper! {
@@ -74,7 +70,7 @@ impl GraphSlots {
     }
 }
 
-/// A template definition for an input slot returned by [`GraphNode::create_inputs`](crate::shader_graph::graph::node::GraphNode::create_inputs).
+/// A template definition for an input slot returned by [`GraphNode::create_inputs`](crate::shader_graph::node::GraphNode::create_inputs).
 pub struct GraphDefaultInputSlot {
     pub name: String,
     pub literal: GraphLiteral,
@@ -120,7 +116,7 @@ pub struct GraphInputSlotData {
     pub connected: Option<GraphOutputSlotId>,
 }
 
-/// A template definition for an output slot returned by [`GraphNode::create_outputs`](crate::shader_graph::graph::node::GraphNode::create_outputs).
+/// A template definition for an output slot returned by [`GraphNode::create_outputs`](crate::shader_graph::node::GraphNode::create_outputs).
 pub struct GraphDefaultOutputSlot {
     pub name: String,
     pub ty: Arc<dyn ErasedGraphValueType>,
