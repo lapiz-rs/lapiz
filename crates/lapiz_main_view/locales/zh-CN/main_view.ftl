@@ -1,5 +1,6 @@
 menu_file = 文件
 menu_edit = 编辑
+menu_view = 视图
 menu_layer = 图层
 menu_select = 选择
 menu_filter = 滤镜
@@ -30,6 +31,8 @@ open_settings_action = 设置
 open_about_action = 关于
 generate_report_action = 生成报告
 debug_manual_panic_action = 调试手动崩溃（真的会崩溃！）
+mirror_view_horizontally_action = 水平镜像视图
+mirror_view_vertically_action = 垂直镜像视图
 
 menu_dock_submenu = 停靠面板
 menu_theme_submenu = 主题

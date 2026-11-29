@@ -18,6 +18,13 @@ items = [
 ]
 
 [[categories]]
+title = "menu_view"
+items = [
+    "mirror_view_horizontally_action",
+    "mirror_view_vertically_action",
+]
+
+[[categories]]
 title = "menu_layer"
 items = [
     "create_new_layer_action",
