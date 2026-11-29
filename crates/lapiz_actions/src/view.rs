@@ -1,5 +1,5 @@
 use iced_runtime::Task;
-use lapiz_canvas::CanvasAppExt;
+use lapiz_canvas::CanvasAppExt as _;
 use lapiz_runtime::global::Globals;
 
 use crate::{ActionFunction, ActionId};
