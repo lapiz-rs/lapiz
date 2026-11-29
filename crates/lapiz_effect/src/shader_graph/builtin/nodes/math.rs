@@ -1,3 +1,7 @@
+use std::f32::consts::PI;
+
+use bevy_math::Rect;
+use glam::Vec2;
 use iced_core::Length;
 use lapiz_effect_derive::stateless;
 use lapiz_i18n::Translated;
@@ -16,7 +20,11 @@ use crate::{
     random_oklch_hue_chroma,
     shader_graph::{
         GraphElement,
-        builtin::types::{compound::RectType, primitive::F32Type, vector::Vec2FType},
+        builtin::types::{
+            compound::{RectMetadata, RectType},
+            primitive::{F32Metadata, F32Type},
+            vector::{ComponentMetadata, Vec2FType},
+        },
         graph::{
             node::{
                 GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError,
@@ -143,64 +151,120 @@ impl GraphNode for ScalarMathNode {
         state: &Self::State,
         _: GraphNodeCreateSlotsContext<'_>,
     ) -> Vec<GraphDefaultInputSlot> {
+        let general = F32Metadata::new(-10.0, 10.0).allow_beyond_range();
         match state {
             ScalarMathNodeMode::Add | ScalarMathNodeMode::Max | ScalarMathNodeMode::Min => vec![
-                GraphDefaultInputSlot::new::<F32Type>("a".into()),
-                GraphDefaultInputSlot::new::<F32Type>("b".into()),
+                GraphDefaultInputSlot::new::<F32Type>("a".into(), 0.0, general.clone()),
+                GraphDefaultInputSlot::new::<F32Type>("b".into(), 0.0, general),
             ],
             ScalarMathNodeMode::Subtract => vec![
-                GraphDefaultInputSlot::new::<F32Type>("minuend".into()),
-                GraphDefaultInputSlot::new::<F32Type>("subtrahend".into()),
+                GraphDefaultInputSlot::new::<F32Type>("minuend".into(), 0.0, general.clone()),
+                GraphDefaultInputSlot::new::<F32Type>("subtrahend".into(), 0.0, general),
             ],
             ScalarMathNodeMode::Multiply => vec![
-                GraphDefaultInputSlot::new::<F32Type>("a".into()),
-                GraphDefaultInputSlot::new::<F32Type>("b".into()),
+                GraphDefaultInputSlot::new::<F32Type>("a".into(), 1.0, general.clone()),
+                GraphDefaultInputSlot::new::<F32Type>("b".into(), 1.0, general),
             ],
             ScalarMathNodeMode::Divide => vec![
-                GraphDefaultInputSlot::new::<F32Type>("dividend".into()),
-                GraphDefaultInputSlot::new::<F32Type>("divisor".into()),
+                GraphDefaultInputSlot::new::<F32Type>("dividend".into(), 0.0, general.clone()),
+                GraphDefaultInputSlot::new::<F32Type>("divisor".into(), 1.0, general),
             ],
             ScalarMathNodeMode::Pow => vec![
-                GraphDefaultInputSlot::new::<F32Type>("base".into()),
-                GraphDefaultInputSlot::new::<F32Type>("exponent".into()),
+                GraphDefaultInputSlot::new::<F32Type>(
+                    "base".into(),
+                    1.0,
+                    F32Metadata::new(0.0, 10.0).allow_beyond_range(),
+                ),
+                GraphDefaultInputSlot::new::<F32Type>("exponent".into(), 1.0, general),
             ],
-            ScalarMathNodeMode::Acosh => {
-                vec![GraphDefaultInputSlot::new::<F32Type>("x".into())]
-            }
             ScalarMathNodeMode::Mix => vec![
-                GraphDefaultInputSlot::new::<F32Type>("a".into()),
-                GraphDefaultInputSlot::new::<F32Type>("b".into()),
-                GraphDefaultInputSlot::new::<F32Type>("factor".into()),
+                GraphDefaultInputSlot::new::<F32Type>("a".into(), 0.0, general.clone()),
+                GraphDefaultInputSlot::new::<F32Type>("b".into(), 1.0, general),
+                GraphDefaultInputSlot::new::<F32Type>(
+                    "factor".into(),
+                    0.5,
+                    F32Metadata::zero_to_one(),
+                ),
             ],
-            ScalarMathNodeMode::Ln
-            | ScalarMathNodeMode::Log2
-            | ScalarMathNodeMode::Sqrt
-            | ScalarMathNodeMode::InverseSqrt => {
-                vec![GraphDefaultInputSlot::new::<F32Type>("x".into())]
+            ScalarMathNodeMode::Acos | ScalarMathNodeMode::Asin => {
+                vec![GraphDefaultInputSlot::new::<F32Type>(
+                    "x".into(),
+                    0.0,
+                    F32Metadata::new(-1.0, 1.0),
+                )]
             }
-            ScalarMathNodeMode::Acos
-            | ScalarMathNodeMode::Asin
-            | ScalarMathNodeMode::Asinh
-            | ScalarMathNodeMode::Atan
-            | ScalarMathNodeMode::Atanh
-            | ScalarMathNodeMode::Ceil
+            ScalarMathNodeMode::Atanh => {
+                vec![GraphDefaultInputSlot::new::<F32Type>(
+                    "x".into(),
+                    0.0,
+                    F32Metadata::new(-0.999, 0.999),
+                )]
+            }
+            ScalarMathNodeMode::Acosh => {
+                vec![GraphDefaultInputSlot::new::<F32Type>(
+                    "x".into(),
+                    1.0,
+                    F32Metadata::new(1.0, 10.0).allow_beyond_range(),
+                )]
+            }
+            ScalarMathNodeMode::Ln | ScalarMathNodeMode::Log2 | ScalarMathNodeMode::InverseSqrt => {
+                vec![GraphDefaultInputSlot::new::<F32Type>(
+                    "x".into(),
+                    1.0,
+                    F32Metadata::new(0.001, 10.0).allow_beyond_range(),
+                )]
+            }
+            ScalarMathNodeMode::Sqrt => {
+                vec![GraphDefaultInputSlot::new::<F32Type>(
+                    "x".into(),
+                    0.0,
+                    F32Metadata::new(0.0, 10.0).allow_beyond_range(),
+                )]
+            }
+            ScalarMathNodeMode::Sin
             | ScalarMathNodeMode::Cos
+            | ScalarMathNodeMode::Tan
+            | ScalarMathNodeMode::Degrees => {
+                vec![GraphDefaultInputSlot::new::<F32Type>(
+                    "x".into(),
+                    0.0,
+                    F32Metadata::new(-PI, PI).allow_beyond_range(),
+                )]
+            }
+            ScalarMathNodeMode::Radians => {
+                vec![GraphDefaultInputSlot::new::<F32Type>(
+                    "x".into(),
+                    0.0,
+                    F32Metadata::new(-180.0, 180.0)
+                        .step(1.0)
+                        .allow_beyond_range(),
+                )]
+            }
+            ScalarMathNodeMode::Saturate => {
+                vec![GraphDefaultInputSlot::new::<F32Type>(
+                    "x".into(),
+                    0.0,
+                    F32Metadata::zero_to_one().allow_beyond_range(),
+                )]
+            }
+            ScalarMathNodeMode::Asinh
+            | ScalarMathNodeMode::Atan
+            | ScalarMathNodeMode::Ceil
             | ScalarMathNodeMode::Cosh
-            | ScalarMathNodeMode::Degrees
             | ScalarMathNodeMode::Exp
             | ScalarMathNodeMode::Exp2
             | ScalarMathNodeMode::Floor
             | ScalarMathNodeMode::Fract
-            | ScalarMathNodeMode::Radians
             | ScalarMathNodeMode::Round
-            | ScalarMathNodeMode::Saturate
             | ScalarMathNodeMode::Sign
-            | ScalarMathNodeMode::Sin
             | ScalarMathNodeMode::Sinh
-            | ScalarMathNodeMode::Tan
             | ScalarMathNodeMode::Tanh
             | ScalarMathNodeMode::Trunc => {
-                vec![GraphDefaultInputSlot::new::<F32Type>("x".into())]
+                vec![GraphDefaultInputSlot::new::<F32Type>(
+                    "x".into(),
+                    0.0,
+                    general,
+                )]
             }
         }
     }
@@ -445,75 +509,152 @@ impl GraphNode for VectorMathNode {
         state: &Self::State,
         _: GraphNodeCreateSlotsContext<'_>,
     ) -> Vec<GraphDefaultInputSlot> {
+        let general = ComponentMetadata::new(F32Metadata::new(-10.0, 10.0).allow_beyond_range());
         match state {
             VectorMathNodeMode::Add | VectorMathNodeMode::Max | VectorMathNodeMode::Min => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>("a".into()),
-                GraphDefaultInputSlot::new::<Vec2FType>("b".into()),
+                GraphDefaultInputSlot::new::<Vec2FType>("a".into(), Vec2::ZERO, general.clone()),
+                GraphDefaultInputSlot::new::<Vec2FType>("b".into(), Vec2::ZERO, general),
             ],
             VectorMathNodeMode::Subtract => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>("minuend".into()),
-                GraphDefaultInputSlot::new::<Vec2FType>("subtrahend".into()),
+                GraphDefaultInputSlot::new::<Vec2FType>(
+                    "minuend".into(),
+                    Vec2::ZERO,
+                    general.clone(),
+                ),
+                GraphDefaultInputSlot::new::<Vec2FType>("subtrahend".into(), Vec2::ZERO, general),
             ],
             VectorMathNodeMode::Multiply => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>("a".into()),
-                GraphDefaultInputSlot::new::<Vec2FType>("b".into()),
+                GraphDefaultInputSlot::new::<Vec2FType>("a".into(), Vec2::ONE, general.clone()),
+                GraphDefaultInputSlot::new::<Vec2FType>("b".into(), Vec2::ONE, general),
             ],
             VectorMathNodeMode::Divide => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>("dividend".into()),
-                GraphDefaultInputSlot::new::<Vec2FType>("divisor".into()),
+                GraphDefaultInputSlot::new::<Vec2FType>(
+                    "dividend".into(),
+                    Vec2::ZERO,
+                    general.clone(),
+                ),
+                GraphDefaultInputSlot::new::<Vec2FType>("divisor".into(), Vec2::ONE, general),
             ],
             VectorMathNodeMode::Pow => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>("base".into()),
-                GraphDefaultInputSlot::new::<Vec2FType>("exponent".into()),
+                GraphDefaultInputSlot::new::<Vec2FType>(
+                    "base".into(),
+                    Vec2::ONE,
+                    ComponentMetadata::new(F32Metadata::new(0.0, 10.0).allow_beyond_range()),
+                ),
+                GraphDefaultInputSlot::new::<Vec2FType>("exponent".into(), Vec2::ONE, general),
             ],
             VectorMathNodeMode::Distance | VectorMathNodeMode::Dot => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>("a".into()),
-                GraphDefaultInputSlot::new::<Vec2FType>("b".into()),
+                GraphDefaultInputSlot::new::<Vec2FType>("a".into(), Vec2::ZERO, general.clone()),
+                GraphDefaultInputSlot::new::<Vec2FType>("b".into(), Vec2::ZERO, general),
             ],
-            VectorMathNodeMode::Reflect => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>("incident".into()),
-                GraphDefaultInputSlot::new::<Vec2FType>("normal".into()),
-            ],
+            VectorMathNodeMode::Reflect => {
+                let unit = ComponentMetadata::new(F32Metadata::new(-1.0, 1.0).allow_beyond_range());
+                vec![
+                    GraphDefaultInputSlot::new::<Vec2FType>(
+                        "incident".into(),
+                        Vec2::X,
+                        unit.clone(),
+                    ),
+                    GraphDefaultInputSlot::new::<Vec2FType>("normal".into(), Vec2::Y, unit),
+                ]
+            }
             VectorMathNodeMode::Mix => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>("a".into()),
-                GraphDefaultInputSlot::new::<Vec2FType>("b".into()),
-                GraphDefaultInputSlot::new::<Vec2FType>("factor".into()),
+                GraphDefaultInputSlot::new::<Vec2FType>("a".into(), Vec2::ZERO, general.clone()),
+                GraphDefaultInputSlot::new::<Vec2FType>("b".into(), Vec2::ONE, general),
+                GraphDefaultInputSlot::new::<Vec2FType>(
+                    "factor".into(),
+                    Vec2::splat(0.5),
+                    ComponentMetadata::new(F32Metadata::zero_to_one()),
+                ),
             ],
-            VectorMathNodeMode::Acosh => {
-                vec![GraphDefaultInputSlot::new::<Vec2FType>("x".into())]
-            }
-            VectorMathNodeMode::Ln
-            | VectorMathNodeMode::Log2
-            | VectorMathNodeMode::Sqrt
-            | VectorMathNodeMode::InverseSqrt => {
-                vec![GraphDefaultInputSlot::new::<Vec2FType>("x".into())]
-            }
             VectorMathNodeMode::Length => {
-                vec![GraphDefaultInputSlot::new::<Vec2FType>("vector".into())]
+                vec![GraphDefaultInputSlot::new::<Vec2FType>(
+                    "vector".into(),
+                    Vec2::ZERO,
+                    general,
+                )]
             }
-            VectorMathNodeMode::Acos
-            | VectorMathNodeMode::Asin
-            | VectorMathNodeMode::Asinh
-            | VectorMathNodeMode::Atan
-            | VectorMathNodeMode::Atanh
-            | VectorMathNodeMode::Ceil
+            VectorMathNodeMode::Acos | VectorMathNodeMode::Asin => {
+                vec![GraphDefaultInputSlot::new::<Vec2FType>(
+                    "x".into(),
+                    Vec2::ZERO,
+                    ComponentMetadata::new(F32Metadata::new(-1.0, 1.0)),
+                )]
+            }
+            VectorMathNodeMode::Atanh => {
+                vec![GraphDefaultInputSlot::new::<Vec2FType>(
+                    "x".into(),
+                    Vec2::ZERO,
+                    ComponentMetadata::new(F32Metadata::new(-0.999, 0.999)),
+                )]
+            }
+            VectorMathNodeMode::Acosh => {
+                vec![GraphDefaultInputSlot::new::<Vec2FType>(
+                    "x".into(),
+                    Vec2::ONE,
+                    ComponentMetadata::new(F32Metadata::new(1.0, 10.0).allow_beyond_range()),
+                )]
+            }
+            VectorMathNodeMode::Ln | VectorMathNodeMode::Log2 | VectorMathNodeMode::InverseSqrt => {
+                vec![GraphDefaultInputSlot::new::<Vec2FType>(
+                    "x".into(),
+                    Vec2::ONE,
+                    ComponentMetadata::new(F32Metadata::new(0.001, 10.0).allow_beyond_range()),
+                )]
+            }
+            VectorMathNodeMode::Sqrt => {
+                vec![GraphDefaultInputSlot::new::<Vec2FType>(
+                    "x".into(),
+                    Vec2::ZERO,
+                    ComponentMetadata::new(F32Metadata::new(0.0, 10.0).allow_beyond_range()),
+                )]
+            }
+            VectorMathNodeMode::Sin
             | VectorMathNodeMode::Cos
+            | VectorMathNodeMode::Tan
+            | VectorMathNodeMode::Degrees => {
+                vec![GraphDefaultInputSlot::new::<Vec2FType>(
+                    "x".into(),
+                    Vec2::ZERO,
+                    ComponentMetadata::new(F32Metadata::new(-PI, PI).allow_beyond_range()),
+                )]
+            }
+            VectorMathNodeMode::Radians => {
+                vec![GraphDefaultInputSlot::new::<Vec2FType>(
+                    "x".into(),
+                    Vec2::ZERO,
+                    ComponentMetadata::new(
+                        F32Metadata::new(-180.0, 180.0)
+                            .step(1.0)
+                            .allow_beyond_range(),
+                    ),
+                )]
+            }
+            VectorMathNodeMode::Saturate => {
+                vec![GraphDefaultInputSlot::new::<Vec2FType>(
+                    "x".into(),
+                    Vec2::ZERO,
+                    ComponentMetadata::new(F32Metadata::zero_to_one().allow_beyond_range()),
+                )]
+            }
+            VectorMathNodeMode::Asinh
+            | VectorMathNodeMode::Atan
+            | VectorMathNodeMode::Ceil
             | VectorMathNodeMode::Cosh
-            | VectorMathNodeMode::Degrees
             | VectorMathNodeMode::Exp
             | VectorMathNodeMode::Exp2
             | VectorMathNodeMode::Floor
             | VectorMathNodeMode::Fract
-            | VectorMathNodeMode::Radians
             | VectorMathNodeMode::Round
-            | VectorMathNodeMode::Saturate
             | VectorMathNodeMode::Sign
-            | VectorMathNodeMode::Sin
             | VectorMathNodeMode::Sinh
-            | VectorMathNodeMode::Tan
             | VectorMathNodeMode::Tanh
             | VectorMathNodeMode::Trunc => {
-                vec![GraphDefaultInputSlot::new::<Vec2FType>("x".into())]
+                vec![GraphDefaultInputSlot::new::<Vec2FType>(
+                    "x".into(),
+                    Vec2::ZERO,
+                    general,
+                )]
             }
         }
     }
@@ -744,15 +885,34 @@ impl GraphNode for RectMathNode {
         state: &Self::State,
         _: GraphNodeCreateSlotsContext<'_>,
     ) -> Vec<GraphDefaultInputSlot> {
+        let rect_metadata = RectMetadata::new(
+            F32Metadata::new(-1000.0, 1000.0)
+                .step(1.0)
+                .allow_beyond_range(),
+        );
         match state {
             RectMathNodeMode::Union | RectMathNodeMode::Intersection => vec![
-                GraphDefaultInputSlot::new::<RectType>("a".into()),
-                GraphDefaultInputSlot::new::<RectType>("b".into()),
+                GraphDefaultInputSlot::new::<RectType>(
+                    "a".into(),
+                    Rect::default(),
+                    rect_metadata.clone(),
+                ),
+                GraphDefaultInputSlot::new::<RectType>("b".into(), Rect::default(), rect_metadata),
             ],
             RectMathNodeMode::Inflate | RectMathNodeMode::Shrink => {
                 vec![
-                    GraphDefaultInputSlot::new::<RectType>("rect".into()),
-                    GraphDefaultInputSlot::new::<Vec2FType>("mix_amount".into()),
+                    GraphDefaultInputSlot::new::<RectType>(
+                        "rect".into(),
+                        Rect::default(),
+                        rect_metadata,
+                    ),
+                    GraphDefaultInputSlot::new::<Vec2FType>(
+                        "mix_amount".into(),
+                        Vec2::ZERO,
+                        ComponentMetadata::new(
+                            F32Metadata::new(0.0, 100.0).step(1.0).allow_beyond_range(),
+                        ),
+                    ),
                 ]
             }
         }
@@ -869,10 +1029,11 @@ impl StatelessCommonGraphNode for ClampNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
+        let metadata = F32Metadata::zero_to_one().allow_beyond_range();
         vec![
-            GraphDefaultInputSlot::new::<F32Type>("value".into()),
-            GraphDefaultInputSlot::new::<F32Type>("min".into()),
-            GraphDefaultInputSlot::new::<F32Type>("max".into()),
+            GraphDefaultInputSlot::new::<F32Type>("value".into(), 0.0, metadata.clone()),
+            GraphDefaultInputSlot::new::<F32Type>("min".into(), 0.0, metadata.clone()),
+            GraphDefaultInputSlot::new::<F32Type>("max".into(), 1.0, metadata),
         ]
     }
 
@@ -911,9 +1072,10 @@ impl StatelessCommonGraphNode for StepNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
+        let metadata = F32Metadata::zero_to_one().allow_beyond_range();
         vec![
-            GraphDefaultInputSlot::new::<F32Type>("edge".into()),
-            GraphDefaultInputSlot::new::<F32Type>("x".into()),
+            GraphDefaultInputSlot::new::<F32Type>("edge".into(), 0.5, metadata.clone()),
+            GraphDefaultInputSlot::new::<F32Type>("x".into(), 0.0, metadata),
         ]
     }
 
@@ -951,10 +1113,11 @@ impl StatelessCommonGraphNode for SmoothStepNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
+        let metadata = F32Metadata::zero_to_one().allow_beyond_range();
         vec![
-            GraphDefaultInputSlot::new::<F32Type>("edge0".into()),
-            GraphDefaultInputSlot::new::<F32Type>("edge1".into()),
-            GraphDefaultInputSlot::new::<F32Type>("x".into()),
+            GraphDefaultInputSlot::new::<F32Type>("edge0".into(), 0.0, metadata.clone()),
+            GraphDefaultInputSlot::new::<F32Type>("edge1".into(), 1.0, metadata.clone()),
+            GraphDefaultInputSlot::new::<F32Type>("x".into(), 0.5, metadata),
         ]
     }
 

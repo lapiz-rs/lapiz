@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail};
-use bevy_math::{IRect, IVec2, IVec4};
+use bevy_math::{IRect, IVec2, IVec4, Rect};
 use encase::{ShaderType as _, StorageBuffer};
+use glam::Vec4;
 use iced_core::Element;
 use lapiz_assets::{
     asset::{AssetHandle, AssetId},
@@ -44,9 +45,9 @@ use crate::{
     shader_graph::{
         GraphRenderer, GraphTheme,
         builtin::types::{
-            compound::{ColorType, RectType},
+            compound::{ColorMetadata, ColorType, RectMetadata, RectType},
             layer_bounds_ident, layer_load_ident, layer_store_ident, layer_tile_info_ident,
-            primitive::{F32Type, I32Type},
+            primitive::{F32Metadata, F32Type, I32Metadata, I32Type},
             push_buffer_binding, push_storage_layout,
         },
         graph::{
@@ -369,12 +370,28 @@ impl GraphValueType for LayerType {
 
     fn as_output_node_inputs(&self) -> Vec<GraphDefaultInputSlot> {
         let color = match self.texel_type {
-            TexelType::RGBA8 => GraphDefaultInputSlot::new::<ColorType>("color".into()),
-            TexelType::A8 => GraphDefaultInputSlot::new::<F32Type>("alpha".into()),
+            TexelType::RGBA8 => GraphDefaultInputSlot::new::<ColorType>(
+                "color".into(),
+                Vec4::ZERO,
+                ColorMetadata::new(F32Metadata::zero_to_one()),
+            ),
+            TexelType::A8 => GraphDefaultInputSlot::new::<F32Type>(
+                "alpha".into(),
+                0.0,
+                F32Metadata::zero_to_one(),
+            ),
         };
         vec![
             color,
-            GraphDefaultInputSlot::new::<RectType>("bounds".into()),
+            GraphDefaultInputSlot::new::<RectType>(
+                "bounds".into(),
+                Rect::default(),
+                RectMetadata::new(
+                    F32Metadata::new(-1000.0, 1000.0)
+                        .step(1.0)
+                        .allow_beyond_range(),
+                ),
+            ),
         ]
     }
 
@@ -829,9 +846,14 @@ impl GraphValueType for ArrayType {
     }
 
     fn as_output_node_inputs(&self) -> Vec<GraphDefaultInputSlot> {
+        let max_index = self.len.saturating_sub(1).min(i32::MAX as u32) as i32;
         vec![
-            GraphDefaultInputSlot::new::<I32Type>("index".into()),
-            GraphDefaultInputSlot::new_boxed("value".into(), self.element_type.clone()),
+            GraphDefaultInputSlot::new::<I32Type>(
+                "index".into(),
+                0,
+                I32Metadata::new(0, max_index),
+            ),
+            GraphDefaultInputSlot::new_boxed_default("value".into(), self.element_type.clone()),
         ]
     }
 

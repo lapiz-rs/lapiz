@@ -165,7 +165,7 @@ impl Graph {
                     continue 'node_loop;
                 };
 
-                let type_id = default.ty.id();
+                let type_id = default.literal.ty().id();
                 let value_type_obj = match resources.type_registry.resolve_type(&type_id.id) {
                     Some(t) => t,
                     None => {

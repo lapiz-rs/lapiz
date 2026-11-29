@@ -1,3 +1,4 @@
+use glam::{Vec2, Vec4};
 use lapiz_effect_derive::stateless;
 use wesl::syntax::{
     Declaration, DeclarationKind, Expression, FunctionCall, Ident, Span, Spanned, Statement,
@@ -9,7 +10,10 @@ use crate::{
     random_oklch_hue_chroma,
     shader_graph::{
         builtin::types::{
-            compound::ColorType, handle::TextureType, primitive::F32Type, vector::Vec2FType,
+            compound::{ColorMetadata, ColorType},
+            handle::{TextureReference, TextureType},
+            primitive::{F32Metadata, F32Type},
+            vector::{ComponentMetadata, Vec2FType},
         },
         graph::{
             node::{
@@ -42,8 +46,14 @@ impl StatelessCommonGraphNode for GetPixelColorNode {
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
         vec![
-            GraphDefaultInputSlot::new::<TextureType>("texture".into()),
-            GraphDefaultInputSlot::new::<Vec2FType>("position".into()),
+            GraphDefaultInputSlot::new::<TextureType>("texture".into(), TextureReference::NULL, ()),
+            GraphDefaultInputSlot::new::<Vec2FType>(
+                "position".into(),
+                Vec2::ZERO,
+                ComponentMetadata::new(
+                    F32Metadata::new(0.0, 1000.0).step(1.0).allow_beyond_range(),
+                ),
+            ),
         ]
     }
 
@@ -97,10 +107,15 @@ impl StatelessCommonGraphNode for ColorMixNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
+        let color_metadata = ColorMetadata::new(F32Metadata::zero_to_one());
         vec![
-            GraphDefaultInputSlot::new::<ColorType>("color_a".into()),
-            GraphDefaultInputSlot::new::<ColorType>("color_b".into()),
-            GraphDefaultInputSlot::new::<F32Type>("factor".into()),
+            GraphDefaultInputSlot::new::<ColorType>(
+                "color_a".into(),
+                Vec4::new(0.0, 0.0, 0.0, 1.0),
+                color_metadata.clone(),
+            ),
+            GraphDefaultInputSlot::new::<ColorType>("color_b".into(), Vec4::ONE, color_metadata),
+            GraphDefaultInputSlot::new::<F32Type>("factor".into(), 0.5, F32Metadata::zero_to_one()),
         ]
     }
 
@@ -139,7 +154,11 @@ impl StatelessCommonGraphNode for TextureSizeNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
-        vec![GraphDefaultInputSlot::new::<TextureType>("texture".into())]
+        vec![GraphDefaultInputSlot::new::<TextureType>(
+            "texture".into(),
+            TextureReference::NULL,
+            (),
+        )]
     }
 
     fn create_outputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultOutputSlot> {

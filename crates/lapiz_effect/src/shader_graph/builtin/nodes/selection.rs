@@ -1,3 +1,4 @@
+use glam::Vec2;
 use iced_core::Length;
 use lapiz_effect_derive::stateless;
 use lapiz_i18n::Translated;
@@ -15,8 +16,8 @@ use crate::{
     shader_graph::{
         GraphElement,
         builtin::types::{
-            primitive::{BoolType, F32Type},
-            vector::Vec2FType,
+            primitive::{BoolType, F32Metadata, F32Type},
+            vector::{ComponentMetadata, Vec2FType},
         },
         graph::{
             node::{
@@ -88,9 +89,10 @@ impl GraphNode for CompareNode {
         _: &Self::State,
         _: GraphNodeCreateSlotsContext<'_>,
     ) -> Vec<GraphDefaultInputSlot> {
+        let metadata = F32Metadata::new(-10.0, 10.0).allow_beyond_range();
         vec![
-            GraphDefaultInputSlot::new::<F32Type>("lhs".into()),
-            GraphDefaultInputSlot::new::<F32Type>("rhs".into()),
+            GraphDefaultInputSlot::new::<F32Type>("lhs".into(), 0.0, metadata.clone()),
+            GraphDefaultInputSlot::new::<F32Type>("rhs".into(), 0.0, metadata),
         ]
     }
 
@@ -170,10 +172,11 @@ impl StatelessCommonGraphNode for ScalarSelectNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
+        let metadata = F32Metadata::new(-10.0, 10.0).allow_beyond_range();
         vec![
-            GraphDefaultInputSlot::new::<BoolType>("condition".into()),
-            GraphDefaultInputSlot::new::<F32Type>("false".into()),
-            GraphDefaultInputSlot::new::<F32Type>("true".into()),
+            GraphDefaultInputSlot::new::<BoolType>("condition".into(), false, ()),
+            GraphDefaultInputSlot::new::<F32Type>("false".into(), 0.0, metadata.clone()),
+            GraphDefaultInputSlot::new::<F32Type>("true".into(), 1.0, metadata),
         ]
     }
 
@@ -212,10 +215,11 @@ impl StatelessCommonGraphNode for VectorSelectNode {
     }
 
     fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
+        let metadata = ComponentMetadata::new(F32Metadata::new(-10.0, 10.0).allow_beyond_range());
         vec![
-            GraphDefaultInputSlot::new::<BoolType>("condition".into()),
-            GraphDefaultInputSlot::new::<Vec2FType>("false".into()),
-            GraphDefaultInputSlot::new::<Vec2FType>("true".into()),
+            GraphDefaultInputSlot::new::<BoolType>("condition".into(), false, ()),
+            GraphDefaultInputSlot::new::<Vec2FType>("false".into(), Vec2::ZERO, metadata.clone()),
+            GraphDefaultInputSlot::new::<Vec2FType>("true".into(), Vec2::ONE, metadata),
         ]
     }
 

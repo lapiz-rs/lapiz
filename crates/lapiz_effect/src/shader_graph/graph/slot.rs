@@ -77,19 +77,38 @@ impl GraphSlots {
 /// A template definition for an input slot returned by [`GraphNode::create_inputs`](crate::shader_graph::graph::node::GraphNode::create_inputs).
 pub struct GraphDefaultInputSlot {
     pub name: String,
-    pub ty: Arc<dyn ErasedGraphValueType>,
+    pub literal: GraphLiteral,
 }
 
 impl GraphDefaultInputSlot {
-    pub fn new<T: GraphValueType + Default>(name: String) -> Self {
+    pub fn new<T: GraphValueType + Default>(
+        name: String,
+        value: T::ValueType,
+        metadata: T::MetadataType,
+    ) -> Self {
         Self {
             name,
-            ty: Arc::new(T::default()),
+            literal: GraphLiteral::new::<T>(value, metadata),
         }
     }
 
-    pub fn new_boxed(name: String, ty: Arc<dyn ErasedGraphValueType>) -> Self {
-        Self { name, ty }
+    pub fn new_boxed(
+        name: String,
+        ty: Arc<dyn ErasedGraphValueType>,
+        value: Box<dyn GraphLiteralValue>,
+        metadata: Box<dyn GraphLiteralMetadata>,
+    ) -> Self {
+        Self {
+            name,
+            literal: GraphLiteral::new_boxed(value, metadata, ty),
+        }
+    }
+
+    pub fn new_boxed_default(name: String, ty: Arc<dyn ErasedGraphValueType>) -> Self {
+        Self {
+            name,
+            literal: GraphLiteral::new_boxed_default(ty),
+        }
     }
 }
 
@@ -204,7 +223,7 @@ pub trait GraphValueType: Send + Sync + 'static + DynClone {
         Self: Sized,
     {
         let ty = Arc::<Self>::from(dyn_clone::clone_box(self));
-        vec![GraphDefaultInputSlot::new_boxed("value".into(), ty)]
+        vec![GraphDefaultInputSlot::new_boxed_default("value".into(), ty)]
     }
     /// When the type is use in an input node, what it outputs.
     fn as_input_node_outputs(&self) -> Vec<GraphDefaultOutputSlot>

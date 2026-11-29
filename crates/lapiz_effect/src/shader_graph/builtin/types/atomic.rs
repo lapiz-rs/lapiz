@@ -21,7 +21,7 @@ use crate::{
         GraphRenderer, GraphTheme,
         builtin::types::{
             prepare_uniform_storage,
-            primitive::{I32Type, U32Type},
+            primitive::{I32Metadata, I32Type, U32Type},
             push_buffer_binding, write_storage_buffer,
         },
         graph::{
@@ -99,7 +99,12 @@ macro_rules! atomic_type {
             }
 
             fn as_output_node_inputs(&self) -> Vec<GraphDefaultInputSlot> {
-                vec![GraphDefaultInputSlot::new::<$plain>("value".into())]
+                vec![GraphDefaultInputSlot::new::<$plain>(
+                    "value".into(),
+                    0,
+                    <$plain as GraphValueType>::default_metadata(&<$plain>::default())
+                        .allow_beyond_range(),
+                )]
             }
 
             fn as_input_node_outputs(&self) -> Vec<GraphDefaultOutputSlot> {
@@ -253,9 +258,19 @@ macro_rules! atomic_array_type {
             }
 
             fn as_output_node_inputs(&self) -> Vec<GraphDefaultInputSlot> {
+                let max_index = self.len.saturating_sub(1).min(i32::MAX as u32) as i32;
                 vec![
-                    GraphDefaultInputSlot::new::<I32Type>("index".into()),
-                    GraphDefaultInputSlot::new::<$plain>("value".into()),
+                    GraphDefaultInputSlot::new::<I32Type>(
+                        "index".into(),
+                        0,
+                        I32Metadata::new(0, max_index),
+                    ),
+                    GraphDefaultInputSlot::new::<$plain>(
+                        "value".into(),
+                        0,
+                        <$plain as GraphValueType>::default_metadata(&<$plain>::default())
+                            .allow_beyond_range(),
+                    ),
                 ]
             }
 

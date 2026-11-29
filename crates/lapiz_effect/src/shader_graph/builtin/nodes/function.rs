@@ -161,7 +161,10 @@ impl GraphNode for GraphFunctionNode {
             .inputs
             .iter()
             .map(|(_, var)| {
-                GraphDefaultInputSlot::new_boxed(var.identifier().to_string(), var.ty().clone())
+                GraphDefaultInputSlot::new_boxed_default(
+                    var.identifier().to_string(),
+                    var.ty().clone(),
+                )
             })
             .collect()
     }
