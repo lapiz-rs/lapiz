@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use indexmap::IndexMap;
 use lapiz_assets::{
     asset::{AssetHandle, AssetId},
@@ -52,7 +53,20 @@ impl FilterInstance {
     }
 
     pub fn new(preset: &FilterPreset, resources: GraphResources) -> anyhow::Result<Self> {
-        let effect = EffectInstance::from_asset(&preset.effect, resources.clone())?;
+        let (maybe_effect, errors) = EffectInstance::from_asset(&preset.effect, resources.clone());
+        if !errors.is_empty() {
+            log::error!(
+                "Filter preset '{}' effect deserialized with errors: {:?}",
+                preset.metadata.name,
+                errors
+            );
+        }
+        let effect = maybe_effect.with_context(|| {
+            format!(
+                "Failed to deserialize filter preset '{}' effect",
+                preset.metadata.name
+            )
+        })?;
 
         let mut parameters = IndexMap::new();
         for (id, slot) in &effect.inputs {

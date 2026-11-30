@@ -87,16 +87,38 @@ impl BrushPresetInstance {
         asset_id: Option<UntypedAssetId>,
         assets: AssetRegistry,
     ) -> Result<Self> {
-        let spacing_effect = EffectInstance::from_asset(
+        let load_effect = |stage: &str, effect, resources| -> Result<EffectInstance> {
+            let (maybe_effect, errors) = EffectInstance::from_asset(effect, resources);
+            if !errors.is_empty() {
+                log::error!(
+                    "Brush preset '{}' {stage} effect deserialized with errors: {:?}",
+                    preset.metadata.name,
+                    errors
+                );
+            }
+            maybe_effect.with_context(|| {
+                format!(
+                    "Failed to deserialize brush preset '{}' {stage} effect",
+                    preset.metadata.name
+                )
+            })
+        };
+
+        let spacing_effect = load_effect(
+            "spacing",
             &preset.spacing_effect,
             spacing_effect_resources(assets.clone()),
         )?;
-        let main_effect =
-            EffectInstance::from_asset(&preset.main_effect, main_effect_resources(assets.clone()))?;
+        let main_effect = load_effect(
+            "main",
+            &preset.main_effect,
+            main_effect_resources(assets.clone()),
+        )?;
         validate_spacing_effect(&spacing_effect)?;
         validate_main_effect(&main_effect)?;
 
-        let postprocess_effect = EffectInstance::from_asset(
+        let postprocess_effect = load_effect(
+            "postprocess",
             &preset.postprocess_effect,
             postprocess_effect_resources(assets.clone()),
         )?;
