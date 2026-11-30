@@ -36,24 +36,11 @@ use crate::{
 pub struct BrushPreview<'a, E: BrushEngine> {
     handle: AssetHandle<E::Brush>,
     globals: &'a Globals,
-    generation: u64,
 }
 
 impl<'a, E: BrushEngine> BrushPreview<'a, E> {
     pub fn new(handle: AssetHandle<E::Brush>, globals: &'a Globals) -> Self {
-        let generation = handle
-            .metadata()
-            .map_or(0, |metadata| metadata.revision.into());
-        Self {
-            handle,
-            globals,
-            generation,
-        }
-    }
-
-    pub fn generation(mut self, generation: u64) -> Self {
-        self.generation = generation;
-        self
+        Self { handle, globals }
     }
 }
 
@@ -61,8 +48,12 @@ impl<'a, Message, E: BrushEngine> From<BrushPreview<'a, E>>
     for Element<'a, Message, Theme, Renderer>
 {
     fn from(value: BrushPreview<'a, E>) -> Self {
+        let generation = value
+            .handle
+            .metadata()
+            .map_or(0, |metadata| metadata.revision.into());
         Element::new(Preview {
-            key: (Some(value.handle.id().into_untyped()), value.generation),
+            key: (Some(value.handle.id().into_untyped()), generation),
             generate: Box::new(move || generate_stroke_preview::<E>(&value.handle, value.globals)),
         })
     }
