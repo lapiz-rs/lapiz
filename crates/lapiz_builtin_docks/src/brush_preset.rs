@@ -4,7 +4,7 @@ use std::{
 };
 
 use anyhow::Result;
-use iced_core::{Element, Length, Theme, text::IntoFragment, window};
+use iced_core::{Element, Length, Theme, text::IntoFragment, widget::Void, window};
 use iced_futures::Subscription;
 use iced_runtime::Task;
 use lapiz_assets::{
@@ -37,6 +37,7 @@ pub struct BrushPresetDock {
     brushes: Vec<(BrushEngineId, UntypedBrushPresetEntry)>,
     groups: BrushGroups,
     collapsed: HashSet<BrushGroupId>,
+    preview_revisions: HashMap<UntypedAssetId, u32>,
     preview_generations: HashMap<UntypedAssetId, u64>,
 }
 
@@ -169,8 +170,17 @@ impl BrushPresetDock {
             .map(|(_, entry)| entry.id)
             .collect::<HashSet<_>>();
 
+        let preview_revisions = brushes
+            .iter()
+            .filter_map(|(_, entry)| {
+                let metadata = assets.index_db().get_asset(&entry.id).ok()?;
+                (!metadata.in_memory).then_some((entry.id, metadata.revision))
+            })
+            .collect();
+
         self.brushes = brushes;
         self.groups = groups;
+        self.preview_revisions = preview_revisions;
 
         if self.selected.is_some_and(|id| !active_ids.contains(&id)) {
             self.selected = None;
@@ -240,14 +250,16 @@ impl BrushPresetDock {
         globals: &'a Globals,
     ) -> TreeNode<'a, BrushPresetDockMessage, BrushRowId> {
         let (engine_id, item) = &self.brushes[index];
-        let preview = container(UntypedBrushPreview::new(
-            *engine_id,
-            item.id,
-            self.preview_generations.get(&item.id).copied().unwrap_or(0),
-            globals,
-        ))
-        .width(Length::Fill)
-        .height(40);
+        let revision = self.preview_revisions.get(&item.id).copied();
+        let preview = match revision {
+            Some(revision) => container(
+                UntypedBrushPreview::new(*engine_id, item.id, revision, globals)
+                    .generation(self.preview_generations.get(&item.id).copied().unwrap_or(0)),
+            )
+            .width(Length::Fill)
+            .height(40),
+            None => container(Void),
+        };
 
         TreeNode::Leaf(
             BrushRowId::Preset(group.clone(), item.id),
