@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use bevy_math::UVec2;
 use iced_core::{Element, Length, Size, Theme, window};
 use iced_futures::Subscription;
 use iced_runtime::{
@@ -8,31 +9,45 @@ use iced_runtime::{
     window::{close, drag, minimize, open, toggle_maximize},
 };
 use lapiz_assets::{AssetAppExt as _, asset::AssetHandle, loader::AssetSerializer as _};
+use lapiz_canvas::{
+    Canvas, CanvasAppExt as _, CanvasId,
+    event::{
+        CanvasActiveLayerChanged, CanvasCreated, CanvasRemoved, CanvasUpdated, CurrentCanvasChanged,
+    },
+};
 use lapiz_effect::{
     asset::{EffectInputSlotId, EffectOutputSlotId},
     editor::{
         EffectEditor, EffectEditorMessage,
+        graph::{GraphEditorGraphMessage, GraphEditorMessage},
         parameters::{ParametersEditor, ParametersEditorMessage},
     },
     instance::{EffectInputSlot, EffectInstance, EffectOutputSlot},
     shader_graph::{GraphElement, builtin::types::handle::LayerType, graph::GraphResources},
 };
 use lapiz_i18n::t;
-use lapiz_image::texel::TexelType;
+use lapiz_image::{
+    layer::{LayerId, properties::builtin::LayerTexelTypePropertyExt as _},
+    texel::TexelType,
+    tile::{DynamicLayerStorage, TileStorageAppExt as _},
+};
+use lapiz_render::render_context::RenderContextAppExt as _;
 use lapiz_runtime::{
+    event::Event as _,
     global::Globals,
     windows::{WindowView, WindowViewId},
 };
 use lapiz_widgets::{
-    button, column, component::component, flex::Flex, label, panel, row, scrollable, text_input,
-    title_bar,
+    button, column, component::component, flex::Flex, label, panel, row, scrollable, shader,
+    text_input, title_bar,
 };
 use uuid::Uuid;
 
 use crate::{
     asset::{FilterPreset, FilterPresetMetadata, FilterPresetSerializer},
     instance::{FilterInstance, FilterParameter},
-    render::graph::filter_graph_resources,
+    preview::FilterPreviewProgram,
+    render::{FilterRenderer, graph::filter_graph_resources},
 };
 
 /// A standalone window view for creating, authoring, and saving [`FilterPreset`] assets.
@@ -54,6 +69,18 @@ pub struct FilterEditor {
     creating_filter_name: Option<String>,
     dirty: bool,
     validation_error: Option<String>,
+    preview_renderer: Option<FilterRenderer>,
+    preview_generation: u64,
+    preview_target: Option<PreviewTarget>,
+    preview_result: Option<Arc<DynamicLayerStorage>>,
+    preview_error: Option<String>,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct PreviewTarget {
+    canvas_id: CanvasId,
+    layer_id: LayerId,
+    image_size: UVec2,
 }
 
 /// Holds the asset handle and live [`FilterInstance`] of the filter preset currently open in [`FilterEditor`].
@@ -74,6 +101,9 @@ pub enum FilterEditorMessage {
     Save,
     Effect(EffectEditorMessage),
     Parameters(ParametersEditorMessage),
+    PreviewFinished(u64, Result<Option<Arc<DynamicLayerStorage>>, String>),
+    CanvasContextChanged,
+    CanvasUpdated(CanvasId),
 
     Close,
     Maximize,
@@ -123,6 +153,11 @@ impl WindowView for FilterEditor {
                 creating_filter_name: None,
                 dirty: false,
                 validation_error: None,
+                preview_renderer: None,
+                preview_generation: 0,
+                preview_target: None,
+                preview_result: None,
+                preview_error: None,
             },
             open.discard(),
         ))
@@ -131,7 +166,7 @@ impl WindowView for FilterEditor {
     fn view<'a>(
         &'a self,
         _: window::Id,
-        _: &'a Globals,
+        globals: &'a Globals,
     ) -> impl Into<Element<'a, Self::Message, Theme, lapiz_runtime::Renderer>> {
         let titlebar = title_bar(label(t!("filter_editor_title")).window_title())
             .on_close(FilterEditorMessage::Close)
@@ -208,8 +243,8 @@ impl WindowView for FilterEditor {
             .height(Length::Fill);
 
         let empty = || -> EditorElement<'_> { label("").into() };
-        let (naming, effect_editor, parameters) = match self.selected.as_ref() {
-            Some(selected) => self.view_selected(selected),
+        let (naming, effect_editor, right_sidebar) = match self.selected.as_ref() {
+            Some(selected) => self.view_selected(selected, globals),
             None => (
                 label(t!("select_a_filter_to_adjust")).muted().into(),
                 empty(),
@@ -226,7 +261,7 @@ impl WindowView for FilterEditor {
         panel(
             column![
                 titlebar,
-                row![sidebar, center, parameters]
+                row![sidebar, center, right_sidebar]
                     .gap(8.0)
                     .width(Length::Fill)
                     .height(Length::Fill),
@@ -279,6 +314,18 @@ impl WindowView for FilterEditor {
             }
             FilterEditorMessage::Save => self.save(globals),
             FilterEditorMessage::Effect(message) => {
+                let affects_preview = !matches!(
+                    message,
+                    EffectEditorMessage::PassRenamed(..)
+                        | EffectEditorMessage::Graph(
+                            _,
+                            GraphEditorMessage {
+                                message: GraphEditorGraphMessage::NodeMoveRequest(..)
+                                    | GraphEditorGraphMessage::Format(..),
+                                ..
+                            },
+                        )
+                );
                 if let Some(selected) = self.selected.as_mut() {
                     selected
                         .instance
@@ -286,16 +333,50 @@ impl WindowView for FilterEditor {
                         .update(message, &self.graph_resources);
                     self.dirty = true;
                     self.revalidate();
+                    if affects_preview {
+                        return self.refresh_preview(globals, true);
+                    }
                 }
                 Task::none()
             }
             FilterEditorMessage::Parameters(message) => {
+                let affects_preview = !matches!(message, ParametersEditorMessage::Rename { .. });
+                let needs_recompile = matches!(
+                    message,
+                    ParametersEditorMessage::Add { .. } | ParametersEditorMessage::Remove { .. }
+                );
                 if let Some(selected) = self.selected.as_mut() {
                     apply_parameter_message(&mut selected.instance, message);
                     self.dirty = true;
                     self.revalidate();
+                    if affects_preview {
+                        return self.refresh_preview(globals, needs_recompile);
+                    }
                 }
                 Task::none()
+            }
+            FilterEditorMessage::PreviewFinished(generation, result) => {
+                if generation == self.preview_generation {
+                    match result {
+                        Ok(storage) => {
+                            self.preview_result = storage;
+                            self.preview_error = None;
+                        }
+                        Err(error) => {
+                            self.preview_result = None;
+                            self.preview_error = Some(error);
+                        }
+                    }
+                }
+                Task::none()
+            }
+            FilterEditorMessage::CanvasContextChanged => self.refresh_preview(globals, false),
+            FilterEditorMessage::CanvasUpdated(canvas_id) => {
+                if globals.current_canvas_id() == Some(canvas_id) {
+                    self.refresh_preview(globals, false)
+                } else {
+                    Task::none()
+                }
             }
             FilterEditorMessage::Close => close(self.main_window),
             FilterEditorMessage::Maximize => toggle_maximize(self.main_window),
@@ -305,7 +386,14 @@ impl WindowView for FilterEditor {
     }
 
     fn subscription(&self, _globals: &Globals) -> Subscription<Self::Message> {
-        Subscription::none()
+        Subscription::batch([
+            CanvasCreated::listen_to().map(|_| FilterEditorMessage::CanvasContextChanged),
+            CurrentCanvasChanged::listen_to().map(|_| FilterEditorMessage::CanvasContextChanged),
+            CanvasRemoved::listen_to().map(|_| FilterEditorMessage::CanvasContextChanged),
+            CanvasActiveLayerChanged::listen_to()
+                .map(|_| FilterEditorMessage::CanvasContextChanged),
+            CanvasUpdated::listen_to().map(|event| FilterEditorMessage::CanvasUpdated(event.id)),
+        ])
     }
 
     fn close(self, _: &mut Globals) -> Task<()> {
@@ -367,6 +455,7 @@ impl FilterEditor {
     fn view_selected<'a>(
         &'a self,
         selected: &'a SelectedFilter,
+        globals: &'a Globals,
     ) -> (EditorElement<'a>, EditorElement<'a>, EditorElement<'a>) {
         let status = if self.dirty {
             label("*").muted()
@@ -417,10 +506,44 @@ impl FilterEditor {
         let parameters =
             panel(column![label(t!("parameters")).strong(), parameter_editor].gap(6.0))
                 .padding(8)
-                .width(320)
+                .width(Length::Fill)
                 .height(Length::Fill);
 
-        (naming, effect_editor, parameters.into())
+        let mut right_sidebar = column![parameters].gap(8.0).width(320).height(Length::Fill);
+        if globals.current_canvas().is_some() {
+            right_sidebar = right_sidebar.push(self.view_preview());
+        }
+
+        (naming, effect_editor, right_sidebar.into())
+    }
+
+    fn view_preview<'a>(&'a self) -> EditorElement<'a> {
+        let preview: EditorElement<'a> = if let Some(error) = self.preview_error.as_ref() {
+            label(error).muted().into()
+        } else if let Some(target) = self.preview_target {
+            let binding = self
+                .preview_result
+                .as_ref()
+                .and_then(|storage| storage.binding());
+            shader(FilterPreviewProgram::new(
+                binding,
+                target.canvas_id,
+                target.layer_id,
+                target.image_size,
+            ))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+        } else {
+            label("").into()
+        };
+
+        panel(preview)
+            .outline()
+            .padding(8)
+            .width(Length::Fill)
+            .height(168)
+            .into()
     }
 
     fn select_filter(&mut self, index: usize, globals: &Globals) -> Task<FilterEditorMessage> {
@@ -439,7 +562,89 @@ impl FilterEditor {
         self.selected = Some(SelectedFilter { handle, instance });
         self.dirty = false;
         self.validation_error = None;
-        Task::none()
+        self.revalidate();
+        self.refresh_preview(globals, true)
+    }
+
+    fn clear_preview(&mut self) {
+        self.preview_target = None;
+        self.preview_result = None;
+        self.preview_error = None;
+    }
+
+    fn refresh_preview(&mut self, globals: &Globals, recompile: bool) -> Task<FilterEditorMessage> {
+        if recompile {
+            self.preview_renderer = None;
+        }
+        self.preview_generation = self.preview_generation.wrapping_add(1);
+
+        let Some(selected) = self.selected.as_ref() else {
+            self.preview_renderer = None;
+            self.clear_preview();
+            return Task::none();
+        };
+        let Some(canvas) = globals.current_canvas() else {
+            self.clear_preview();
+            return Task::none();
+        };
+
+        if let Some(error) = self.validation_error.as_ref() {
+            self.preview_result = None;
+            self.preview_error = Some(error.clone());
+            return Task::none();
+        }
+
+        let target = match resolve_preview_target(canvas) {
+            Ok(target) => target,
+            Err(error) => {
+                self.preview_target = None;
+                self.preview_result = None;
+                self.preview_error = Some(error);
+                return Task::none();
+            }
+        };
+
+        if self.preview_target != Some(target) {
+            self.preview_result = None;
+            self.preview_target = Some(target);
+        }
+
+        if self.preview_renderer.is_none() {
+            match FilterRenderer::new(globals, &selected.instance) {
+                Ok(renderer) => self.preview_renderer = Some(renderer),
+                Err(error) => {
+                    self.preview_result = None;
+                    self.preview_error = Some(format!("{error:#}"));
+                    return Task::none();
+                }
+            }
+        }
+
+        self.preview_error = None;
+        let renderer = self
+            .preview_renderer
+            .as_ref()
+            .expect("preview renderer initialized above");
+        let generation = self.preview_generation;
+        let layer_id = target.layer_id;
+        let device = globals.render_device().clone();
+        let queue = globals.render_queue().clone();
+        let tile_storage = globals.tile_storage().clone();
+
+        renderer
+            .run(
+                vec![layer_id],
+                selected.instance.parameters().clone(),
+                &tile_storage,
+                &device,
+                &queue,
+            )
+            .map(move |result| {
+                let mapped = result
+                    .map(|mut results| results.remove(&layer_id).map(Arc::new))
+                    .map_err(|error| format!("{error:#}"));
+                FilterEditorMessage::PreviewFinished(generation, mapped)
+            })
     }
 
     fn new_filter(&mut self, name: String, globals: &mut Globals) -> Task<FilterEditorMessage> {
@@ -561,6 +766,35 @@ impl FilterEditor {
             )),
         };
     }
+}
+
+fn resolve_preview_target(canvas: &Canvas) -> std::result::Result<PreviewTarget, String> {
+    let layer_stack = canvas.image.layer_stack();
+    let is_rgba8_pixel_layer = |layer_id: &LayerId| {
+        layer_stack
+            .get_layer(layer_id)
+            .and_then(|node| node.properties().get_texel_type())
+            == Some(TexelType::RGBA8)
+    };
+
+    let active_id = canvas.active_layer_id();
+    let layer_id = if is_rgba8_pixel_layer(&active_id) {
+        Some(active_id)
+    } else {
+        canvas
+            .selected_layer_ids()
+            .iter()
+            .copied()
+            .find(is_rgba8_pixel_layer)
+    };
+
+    layer_id
+        .map(|layer_id| PreviewTarget {
+            canvas_id: canvas.id(),
+            layer_id,
+            image_size: canvas.image.size(),
+        })
+        .ok_or_else(|| "Selected layer is not an RGBA8 pixel layer.".to_string())
 }
 
 fn sanitize_asset_file_stem(name: &str) -> Option<String> {
