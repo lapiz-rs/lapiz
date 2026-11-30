@@ -550,12 +550,13 @@ impl FilterEditor {
         let Some(handle) = self.filters.get(index).cloned() else {
             return Task::none();
         };
-        let instance = match FilterInstance::from_asset(&handle, globals.assets()) {
-            Ok(instance) => instance,
-            Err(e) => {
-                log::error!("Failed to load filter preset: {e}");
-                return Task::none();
-            }
+        let (maybe_instance, errors) = FilterInstance::from_asset(&handle, globals.assets());
+        if !errors.is_empty() {
+            log::error!("Filter preset deserialized with errors: {errors:?}");
+        }
+        let Some(instance) = maybe_instance else {
+            log::error!("Failed to load filter preset");
+            return Task::none();
         };
         self.selected_index = Some(index);
         self.filter_name_buffer = instance.metadata().name.clone();

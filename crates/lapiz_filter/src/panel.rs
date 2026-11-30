@@ -374,15 +374,16 @@ impl FilterPanel {
         self.target_layers = target_layers.clone();
         self.canvas_id = Some(canvas_id);
 
-        let instance = match FilterInstance::from_asset(&handle, globals.assets()) {
-            Ok(instance) => instance,
-            Err(e) => {
-                log::error!("Failed to load filter preset: {e}");
-                self.rendering = false;
-                self.selected = None;
-                self.renderer = None;
-                return Task::none();
-            }
+        let (maybe_instance, errors) = FilterInstance::from_asset(&handle, globals.assets());
+        if !errors.is_empty() {
+            log::error!("Filter preset deserialized with errors: {errors:?}");
+        }
+        let Some(instance) = maybe_instance else {
+            log::error!("Failed to load filter preset");
+            self.rendering = false;
+            self.selected = None;
+            self.renderer = None;
+            return Task::none();
         };
         let renderer = match FilterRenderer::new(globals, &instance) {
             Ok(renderer) => renderer,
