@@ -106,9 +106,10 @@ impl GpuTileStorage {
         if pixel_rect.is_empty() {
             return IRect::EMPTY;
         }
+        let tile_size = IVec2::splat(Self::TILE_SIZE as i32);
         IRect {
-            min: pixel_rect.min / IVec2::splat(Self::TILE_SIZE as i32),
-            max: (pixel_rect.max - 1) / IVec2::splat(Self::TILE_SIZE as i32) + 1,
+            min: pixel_rect.min.div_euclid(tile_size),
+            max: (pixel_rect.max - IVec2::ONE).div_euclid(tile_size) + IVec2::ONE,
         }
     }
 
@@ -1105,5 +1106,42 @@ impl DynamicLayerStorage {
         } else {
             Ok(img.resize(size.x, size.y, FilterType::Triangle))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy_math::IRect;
+    use glam::IVec2;
+
+    use crate::tile::GpuTileStorage;
+
+    #[test]
+    fn pixel_rect_to_tile_handles_negative_coordinates() {
+        let tile = GpuTileStorage::TILE_SIZE as i32;
+
+        assert_eq!(
+            GpuTileStorage::pixel_rect_to_tile(IRect::EMPTY),
+            IRect::EMPTY
+        );
+        assert_eq!(
+            GpuTileStorage::pixel_rect_to_tile(IRect::new(-1, -1, 0, 0)),
+            IRect::new(-1, -1, 0, 0),
+        );
+        assert_eq!(
+            GpuTileStorage::pixel_rect_to_tile(IRect::new(-tile, -tile, 0, 0)),
+            IRect::new(-1, -1, 0, 0),
+        );
+        assert_eq!(
+            GpuTileStorage::pixel_rect_to_tile(IRect::new(-tile - 1, -30, 100, tile + 1)),
+            IRect::new(-2, -1, 1, 2),
+        );
+        assert_eq!(
+            GpuTileStorage::pixel_rect_to_tile(IRect {
+                min: IVec2::new(-tile, -tile * 2),
+                max: IVec2::new(-tile + 1, -tile),
+            }),
+            IRect::new(-1, -2, 0, -1),
+        );
     }
 }
