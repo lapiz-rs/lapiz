@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, anyhow, bail};
 use indexmap::IndexMap;
 use lapiz_assets::{asset::UntypedAssetId, store::AssetRegistry};
 use lapiz_effect::{
@@ -86,63 +86,74 @@ impl BrushPresetInstance {
         preset: &BrushPreset,
         asset_id: Option<UntypedAssetId>,
         assets: AssetRegistry,
-    ) -> Result<Self> {
-        let load_effect = |stage: &str, effect, resources| -> Result<EffectInstance> {
-            let (maybe_effect, errors) = EffectInstance::from_asset(effect, resources);
-            if !errors.is_empty() {
-                log::error!(
-                    "Brush preset '{}' {stage} effect deserialized with errors: {:?}",
-                    preset.metadata.name,
-                    errors
-                );
-            }
-            maybe_effect.with_context(|| {
-                format!(
-                    "Failed to deserialize brush preset '{}' {stage} effect",
+    ) -> (Option<Self>, Vec<anyhow::Error>) {
+        let mut errors = Vec::new();
+
+        let mut load_effect = |stage: &str, effect, resources| -> Option<EffectInstance> {
+            let (maybe_effect, effect_errors) = EffectInstance::from_asset(effect, resources);
+            errors.extend(effect_errors.into_iter().map(|error| {
+                error.context(format!(
+                    "Brush preset '{}' {stage} effect failed to deserialize",
                     preset.metadata.name
-                )
-            })
+                ))
+            }));
+            if maybe_effect.is_none() {
+                errors.push(anyhow!(
+                    "Brush preset '{}' {stage} effect failed to deserialize",
+                    preset.metadata.name
+                ));
+            }
+            maybe_effect
         };
 
         let spacing_effect = load_effect(
             "spacing",
             &preset.spacing_effect,
             spacing_effect_resources(assets.clone()),
-        )?;
+        );
         let main_effect = load_effect(
             "main",
             &preset.main_effect,
             main_effect_resources(assets.clone()),
-        )?;
-        validate_spacing_effect(&spacing_effect)?;
-        validate_main_effect(&main_effect)?;
-
+        );
         let postprocess_effect = load_effect(
             "postprocess",
             &preset.postprocess_effect,
             postprocess_effect_resources(assets.clone()),
-        )?;
+        );
+
+        let (Some(spacing_effect), Some(main_effect), Some(postprocess_effect)) =
+            (spacing_effect, main_effect, postprocess_effect)
+        else {
+            return (None, errors);
+        };
+
+        if let Err(error) = validate_spacing_effect(&spacing_effect) {
+            errors.push(error);
+        }
+        if let Err(error) = validate_main_effect(&main_effect) {
+            errors.push(error);
+        }
 
         let mut parameters = IndexMap::new();
         for effect in [&spacing_effect, &main_effect, &postprocess_effect] {
             for (id, slot) in &effect.inputs {
-                let value = preset
-                    .parameters
-                    .get(id)
-                    .and_then(|persisted| {
-                        persisted
-                            .value
-                            .deserialize(BRUSH_GRAPH_TYPES.as_ref(), &assets)
-                            .map_err(|error| {
-                                log::warn!(
-                                    "Brush parameter '{}' failed to deserialize, using default: {error}",
-                                    slot.name
-                                );
-                                error
-                            })
-                            .ok()
-                    })
-                    .unwrap_or_else(|| GraphLiteral::new_boxed_default(slot.ty.clone()));
+                let value = match preset.parameters.get(id) {
+                    Some(persisted) => match persisted
+                        .value
+                        .deserialize(BRUSH_GRAPH_TYPES.as_ref(), &assets)
+                    {
+                        Ok(value) => value,
+                        Err(error) => {
+                            errors.push(anyhow::Error::new(error).context(format!(
+                                "Brush parameter '{}' failed to deserialize, using default",
+                                slot.name
+                            )));
+                            GraphLiteral::new_boxed_default(slot.ty.clone())
+                        }
+                    },
+                    None => GraphLiteral::new_boxed_default(slot.ty.clone()),
+                };
                 parameters.insert(
                     *id,
                     BrushParameter {
@@ -153,14 +164,17 @@ impl BrushPresetInstance {
             }
         }
 
-        Ok(Self {
-            asset_id,
-            metadata: preset.metadata.clone(),
-            spacing_effect,
-            main_effect,
-            postprocess_effect,
-            parameters,
-        })
+        (
+            Some(Self {
+                asset_id,
+                metadata: preset.metadata.clone(),
+                spacing_effect,
+                main_effect,
+                postprocess_effect,
+                parameters,
+            }),
+            errors,
+        )
     }
 
     pub fn as_asset(&self, assets: &AssetRegistry) -> Result<BrushPreset> {

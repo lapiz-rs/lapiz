@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use iced_core::{Element, Theme};
 use iced_runtime::Task;
 use lapiz_assets::{AssetAppExt as _, asset::UntypedAssetId};
@@ -45,7 +45,21 @@ impl CurrentBrushPreset {
         asset_id: Option<UntypedAssetId>,
         globals: &Globals,
     ) -> Result<Self> {
-        let instance = BrushPresetInstance::new(preset, asset_id, globals.assets().clone())?;
+        let (maybe_instance, errors) =
+            BrushPresetInstance::new(preset, asset_id, globals.assets().clone());
+        if !errors.is_empty() {
+            log::error!(
+                "Brush preset '{}' deserialized with errors: {:?}",
+                preset.metadata.name,
+                errors
+            );
+        }
+        let instance = maybe_instance.with_context(|| {
+            format!(
+                "Failed to deserialize brush preset '{}'",
+                preset.metadata.name
+            )
+        })?;
         let operator = CanvasBrushPresetOperator::new(
             instance,
             globals.render_device().clone(),
