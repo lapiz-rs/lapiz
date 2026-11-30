@@ -73,17 +73,6 @@ pub fn builtin_nodes() -> GraphNodeRegistry {
 }
 
 pub fn builtin_types() -> GraphTypeRegistry {
-    use types::{
-        atomic::{AtomicI32Type, AtomicU32Type},
-        compound::{ColorType, RectType},
-        handle::{LayerType, TextureType},
-        primitive::{BoolType, F32Type, I32Type, U32Type},
-        vector::{
-            Vec2FType, Vec2IType, Vec2UType, Vec3FType, Vec3IType, Vec3UType, Vec4FType, Vec4IType,
-            Vec4UType,
-        },
-    };
-
     use casters::{
         BoolToI32Caster, BoolToU32Caster, F32ToI32Caster, F32ToU32Caster, F32ToVec2FCaster,
         F32ToVec2ICaster, F32ToVec2UCaster, I32ToBoolCaster, I32ToF32Caster, I32ToU32Caster,
@@ -93,6 +82,16 @@ pub fn builtin_types() -> GraphTypeRegistry {
         Vec2IToF32Caster, Vec2IToI32Caster, Vec2IToU32Caster, Vec2IToVec2FCaster,
         Vec2IToVec2UCaster, Vec2UToF32Caster, Vec2UToI32Caster, Vec2UToU32Caster,
         Vec2UToVec2FCaster, Vec2UToVec2ICaster,
+    };
+    use types::{
+        atomic::{AtomicI32Type, AtomicU32Type},
+        compound::{ColorType, RectType},
+        handle::{LayerType, TextureType},
+        primitive::{BoolType, F32Type, I32Type, U32Type},
+        vector::{
+            Vec2FType, Vec2IType, Vec2UType, Vec3FType, Vec3IType, Vec3UType, Vec4FType, Vec4IType,
+            Vec4UType,
+        },
     };
 
     let mut types = GraphTypeRegistry::default();
