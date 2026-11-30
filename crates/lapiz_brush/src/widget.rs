@@ -1,6 +1,10 @@
-use std::time::Duration;
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
-use ::image::RgbaImage;
+use ::image::{ImageFormat, RgbaImage, load_from_memory_with_format};
 use anyhow::Result;
 use futures::{
     channel::oneshot,
@@ -22,6 +26,7 @@ use lapiz_assets::{
     asset::{AssetHandle, UntypedAssetId},
 };
 use lapiz_runtime::{Renderer, global::Globals};
+use tempfile::NamedTempFile;
 
 use crate::{
     asset::BrushPreset,
@@ -31,29 +36,14 @@ use crate::{
     },
 };
 
-// TODO Cache preview with asset id on disk so we don't need to load the asset and actually run it
-//      every time.
 pub struct BrushPreview<'a, E: BrushEngine> {
     handle: AssetHandle<E::Brush>,
     globals: &'a Globals,
-    generation: u64,
 }
 
 impl<'a, E: BrushEngine> BrushPreview<'a, E> {
     pub fn new(handle: AssetHandle<E::Brush>, globals: &'a Globals) -> Self {
-        let generation = handle
-            .metadata()
-            .map_or(0, |metadata| metadata.revision.into());
-        Self {
-            handle,
-            globals,
-            generation,
-        }
-    }
-
-    pub fn generation(mut self, generation: u64) -> Self {
-        self.generation = generation;
-        self
+        Self { handle, globals }
     }
 }
 
@@ -61,8 +51,23 @@ impl<'a, Message, E: BrushEngine> From<BrushPreview<'a, E>>
     for Element<'a, Message, Theme, Renderer>
 {
     fn from(value: BrushPreview<'a, E>) -> Self {
+        let asset_id = value.handle.id().into_untyped();
+        let metadata = value.handle.metadata().ok();
+        let revision = metadata
+            .as_ref()
+            .filter(|metadata| !metadata.in_memory)
+            .map(|metadata| metadata.revision);
+        let generation = metadata
+            .as_ref()
+            .map_or(0, |metadata| metadata.revision.into());
+
         Element::new(Preview {
-            key: (Some(value.handle.id().into_untyped()), value.generation),
+            key: PreviewKey {
+                asset_id: Some(asset_id),
+                revision,
+                generation,
+            },
+            disk_cache: revision.map(|revision| DiskCacheKey { asset_id, revision }),
             generate: Box::new(move || generate_stroke_preview::<E>(&value.handle, value.globals)),
         })
     }
@@ -94,7 +99,12 @@ impl<'a> BrushPreviewCompiled<'a> {
 impl<'a, Message> From<BrushPreviewCompiled<'a>> for Element<'a, Message, Theme, Renderer> {
     fn from(value: BrushPreviewCompiled<'a>) -> Self {
         Element::new(Preview {
-            key: (value.asset_id, value.generation),
+            key: PreviewKey {
+                asset_id: value.asset_id,
+                revision: None,
+                generation: value.generation,
+            },
+            disk_cache: None,
             generate: Box::new(move || {
                 generate_stroke_preview_compiled(&value.brush, value.asset_id, value.globals)
             }),
@@ -105,30 +115,45 @@ impl<'a, Message> From<BrushPreviewCompiled<'a>> for Element<'a, Message, Theme,
 pub struct UntypedBrushPreview<'a> {
     engine_id: BrushEngineId,
     asset_id: UntypedAssetId,
-    globals: &'a Globals,
+    revision: u32,
     generation: u64,
+    globals: &'a Globals,
 }
 
 impl<'a> UntypedBrushPreview<'a> {
     pub fn new(
         engine_id: BrushEngineId,
         asset_id: UntypedAssetId,
-        generation: u64,
+        revision: u32,
         globals: &'a Globals,
     ) -> Self {
         Self {
             engine_id,
             asset_id,
+            revision,
+            generation: 0,
             globals,
-            generation,
         }
+    }
+
+    pub fn generation(mut self, generation: u64) -> Self {
+        self.generation = generation;
+        self
     }
 }
 
 impl<'a, Message> From<UntypedBrushPreview<'a>> for Element<'a, Message, Theme, Renderer> {
     fn from(value: UntypedBrushPreview<'a>) -> Self {
         Element::new(Preview {
-            key: (Some(value.asset_id), value.generation),
+            key: PreviewKey {
+                asset_id: Some(value.asset_id),
+                revision: Some(value.revision),
+                generation: value.generation,
+            },
+            disk_cache: Some(DiskCacheKey {
+                asset_id: value.asset_id,
+                revision: value.revision,
+            }),
             generate: Box::new(move || {
                 let prepare = || -> Result<_> {
                     let factory = value
@@ -151,25 +176,130 @@ impl<'a, Message> From<UntypedBrushPreview<'a>> for Element<'a, Message, Theme, 
     }
 }
 
-type PreviewKey = (Option<UntypedAssetId>, u64);
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct PreviewKey {
+    asset_id: Option<UntypedAssetId>,
+    revision: Option<u32>,
+    generation: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct DiskCacheKey {
+    asset_id: UntypedAssetId,
+    revision: u32,
+}
+
+enum PendingTask {
+    CacheLookup {
+        task: oneshot::Receiver<Option<Handle>>,
+        abort: AbortHandle,
+    },
+    Generate {
+        task: oneshot::Receiver<Result<Handle>>,
+        abort: AbortHandle,
+    },
+}
 
 struct Preview<'a> {
     key: PreviewKey,
+    disk_cache: Option<DiskCacheKey>,
     generate: Box<dyn Fn() -> BoxFuture<'static, Result<RgbaImage>> + 'a>,
+}
+
+impl Preview<'_> {
+    fn start_cache_lookup(&self, state: &mut State) {
+        let Some(cache_key) = self.disk_cache else {
+            self.start_generate(state);
+            return;
+        };
+
+        let cache_dir = brush_preview_cache_dir();
+        let (sender, receiver) = oneshot::channel();
+        let (abort, registration) = AbortHandle::new_pair();
+
+        Executor.spawn(async move {
+            let _ = Abortable::new(
+                async move {
+                    let result = smol::unblock(move || {
+                        read_cached_preview(&cache_dir, cache_key).map(|image| {
+                            Handle::from_rgba(image.width(), image.height(), image.into_raw())
+                        })
+                    })
+                    .await;
+                    let _ = sender.send(result);
+                },
+                registration,
+            )
+            .await;
+        });
+
+        state.pending = Some(PendingTask::CacheLookup {
+            task: receiver,
+            abort,
+        });
+    }
+
+    fn start_generate(&self, state: &mut State) {
+        let future = (self.generate)();
+        let cache_key = self.disk_cache;
+        let (sender, receiver) = oneshot::channel();
+        let (abort, registration) = AbortHandle::new_pair();
+
+        Executor.spawn(async move {
+            let _ = Abortable::new(
+                async move {
+                    let result = match future.await {
+                        Ok(image) => {
+                            let image = if let Some(cache_key) = cache_key {
+                                let cache_dir = brush_preview_cache_dir();
+                                smol::unblock(move || {
+                                    if let Err(error) =
+                                        write_cached_preview(&cache_dir, cache_key, &image)
+                                    {
+                                        tracing::warn!(
+                                            "Failed to write brush preview cache for {} (rev {}): {error:#}",
+                                            cache_key.asset_id,
+                                            cache_key.revision,
+                                        );
+                                    }
+                                    image
+                                })
+                                .await
+                            } else {
+                                image
+                            };
+                            Ok(Handle::from_rgba(image.width(), image.height(), image.into_raw()))
+                        }
+                        Err(error) => Err(error),
+                    };
+                    let _ = sender.send(result);
+                },
+                registration,
+            )
+            .await;
+        });
+
+        state.pending = Some(PendingTask::Generate {
+            task: receiver,
+            abort,
+        });
+    }
 }
 
 #[derive(Default)]
 struct State {
     key: Option<PreviewKey>,
-    pending: Option<oneshot::Receiver<Result<Handle>>>,
-    abort: Option<AbortHandle>,
+    pending: Option<PendingTask>,
     image: Option<Handle>,
 }
 
 impl Drop for State {
     fn drop(&mut self) {
-        if let Some(abort) = &self.abort {
-            abort.abort();
+        if let Some(abort) = &self.pending {
+            match abort {
+                PendingTask::CacheLookup { abort, .. } => abort.abort(),
+                PendingTask::Generate { abort, .. } => abort.abort(),
+            }
         }
     }
 }
@@ -214,34 +344,40 @@ impl<Message> Widget<Message, Theme, Renderer> for Preview<'_> {
         if state.key != Some(self.key) {
             *state = State::default();
             state.key = Some(self.key);
-            let future = (self.generate)();
-            let (sender, receiver) = oneshot::channel();
-            let (abort, registration) = AbortHandle::new_pair();
-            Executor.spawn(async move {
-                let _ = Abortable::new(
-                    async move {
-                        let result = future.await.map(|image| {
-                            Handle::from_rgba(image.width(), image.height(), image.into_raw())
-                        });
-                        let _ = sender.send(result);
-                    },
-                    registration,
-                )
-                .await;
-            });
-            state.pending = Some(receiver);
-            state.abort = Some(abort);
+            self.start_cache_lookup(state);
         }
 
-        if let Some(receiver) = &mut state.pending {
-            match receiver.try_recv() {
+        let mut cache_missed = false;
+        match &mut state.pending {
+            Some(PendingTask::CacheLookup { task, .. }) => match task.try_recv() {
+                Ok(Some(Some(image))) => {
+                    state.image = Some(image);
+                    state.pending = None;
+                    shell.request_redraw();
+                }
+                Ok(Some(None)) => {
+                    state.pending = None;
+                    cache_missed = true;
+                }
+                Ok(None) => {
+                    shell.request_redraw_at(RedrawRequest::At(
+                        Instant::now() + Duration::from_millis(16),
+                    ));
+                }
+                Err(error) => {
+                    tracing::warn!("Brush preview cache lookup task was canceled: {error}");
+                    state.pending = None;
+                }
+            },
+            Some(PendingTask::Generate { task, .. }) => match task.try_recv() {
                 Ok(Some(result)) => {
                     match result {
                         Ok(image) => state.image = Some(image),
-                        Err(error) => tracing::warn!("Failed to generate brush preview: {error:#}"),
+                        Err(error) => {
+                            tracing::warn!("Failed to generate brush preview: {error:#}");
+                        }
                     }
                     state.pending = None;
-                    state.abort = None;
                     shell.request_redraw();
                 }
                 Ok(None) => shell.request_redraw_at(RedrawRequest::At(
@@ -250,9 +386,16 @@ impl<Message> Widget<Message, Theme, Renderer> for Preview<'_> {
                 Err(error) => {
                     tracing::warn!("Brush preview task was canceled: {error}");
                     state.pending = None;
-                    state.abort = None;
                 }
-            }
+            },
+            None => {}
+        }
+
+        if cache_missed {
+            self.start_generate(state);
+            shell.request_redraw_at(RedrawRequest::At(
+                Instant::now() + Duration::from_millis(16),
+            ));
         }
     }
 
@@ -291,4 +434,63 @@ impl<Message> Widget<Message, Theme, Renderer> for Preview<'_> {
             }
         }
     }
+}
+
+const PREVIEW_CACHE_VERSION: u32 = 1;
+
+pub fn brush_preview_cache_dir() -> PathBuf {
+    lapiz_dirs::cache_dir().join("brush_previews")
+}
+
+fn preview_cache_path(cache_dir: &Path, key: DiskCacheKey) -> PathBuf {
+    cache_dir.join(format!(
+        "{}.rev{}.v{PREVIEW_CACHE_VERSION}.png",
+        key.asset_id, key.revision
+    ))
+}
+
+fn read_cached_preview(cache_dir: &Path, key: DiskCacheKey) -> Option<RgbaImage> {
+    let path = preview_cache_path(cache_dir, key);
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            tracing::warn!(
+                "Failed to read brush preview cache {}: {error:#}",
+                path.display()
+            );
+            return None;
+        }
+    };
+
+    let image = match load_from_memory_with_format(&bytes, ImageFormat::Png) {
+        Ok(image) => image.into_rgba8(),
+        Err(error) => {
+            tracing::warn!(
+                "Failed to decode brush preview cache {}: {error:#}",
+                path.display()
+            );
+            return None;
+        }
+    };
+
+    if image.dimensions() != CACHED_STROKE_PREVIEW_SIZE {
+        tracing::warn!(
+            "Ignoring brush preview cache {} with unexpected dimensions {:?}",
+            path.display(),
+            image.dimensions()
+        );
+        return None;
+    }
+
+    Some(image)
+}
+
+fn write_cached_preview(cache_dir: &Path, key: DiskCacheKey, image: &RgbaImage) -> Result<()> {
+    fs::create_dir_all(cache_dir)?;
+    let path = preview_cache_path(cache_dir, key);
+    let mut temp = NamedTempFile::new_in(cache_dir)?;
+    image.write_to(temp.as_file_mut(), ImageFormat::Png)?;
+    temp.persist(&path)?;
+    Ok(())
 }
