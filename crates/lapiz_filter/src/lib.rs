@@ -7,6 +7,7 @@ pub mod asset;
 pub mod editor;
 pub mod instance;
 pub mod panel;
+mod preview;
 pub mod render;
 
 lapiz_i18n::define_i18n!("filter");
