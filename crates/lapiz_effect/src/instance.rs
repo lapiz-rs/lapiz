@@ -94,8 +94,7 @@ impl EffectInstance {
                 },
             );
             errors.extend(graph_errors.into_iter().map(|error| {
-                anyhow::Error::new(error)
-                    .context(format!("Pass '{}' graph failed to deserialize", pass.name))
+                error.context(format!("Pass '{}' graph failed to deserialize", pass.name))
             }));
             let Some(graph) = graph else {
                 errors.push(anyhow!("Pass '{}' graph failed to deserialize", pass.name));

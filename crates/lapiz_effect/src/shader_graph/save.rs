@@ -6,7 +6,7 @@ use std::{
     sync::Arc,
 };
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use iced_core::Point;
 use lapiz_assets::{
     asset::{Asset, AssetId},
@@ -51,56 +51,20 @@ impl<'de, T: Serialize + Deserialize<'de>> GraphSerializable for T {
     }
 }
 
-/// An error encountered while reconstructing a [`Graph`] from its serialized representation.
-#[derive(Debug, thiserror::Error)]
-pub enum GraphDeserializeError {
-    #[error("Value type not found: {0}")]
-    TypeNotFound(String),
-    #[error("Node type not found: {0}")]
-    NodeNotFound(String),
-    #[error("Unmatched input slot count on node {node:?}: expected {expected}, found {found}")]
-    UnmatchedInputSlotCount {
-        node: GraphNodeId,
-        expected: usize,
-        found: usize,
-    },
-    #[error(
-        "Unmatched output slot count on node {node_name}({node:?}): expected {expected}, found {found}"
-    )]
-    UnmatchedOutputSlotCount {
-        node: GraphNodeId,
-        node_name: &'static str,
-        expected: usize,
-        found: usize,
-    },
-    #[error("Missing input slot on node {0:?}: {1:?}")]
-    MissingInputSlot(GraphNodeId, GraphInputSlotId),
-    #[error("Missing output slot on node {0:?}: {1:?}")]
-    MissingOutputSlot(GraphNodeId, GraphOutputSlotId),
-    #[error("Input slot {1:?} on node {0:?} is connected to missing output slot {2:?}")]
-    MissingConnectedSlot(GraphNodeId, GraphInputSlotId, GraphOutputSlotId),
-    #[error("Failed to deserialize literal data: {0}")]
-    LiteralDeserializeError(anyhow::Error),
-    #[error("Failed to deserialize node state: {0}")]
-    NodeStateDeserializeError(anyhow::Error),
-    #[error("Deserialization error: {0}")]
-    DeserializerError(de::Error),
-}
-
 impl Graph {
     pub fn to_toml(&self) -> Result<String, anyhow::Error> {
         let graph = self.as_serialized()?;
         Ok(toml::to_string(&graph)?)
     }
 
-    pub fn from_toml(
-        s: &str,
-        resources: GraphResources,
-    ) -> (Option<Self>, Vec<GraphDeserializeError>) {
+    pub fn from_toml(s: &str, resources: GraphResources) -> (Option<Self>, Vec<anyhow::Error>) {
         let graph = match toml::from_str::<SerializableGraph>(s) {
             Ok(g) => g,
             Err(e) => {
-                return (None, vec![GraphDeserializeError::DeserializerError(e)]);
+                return (
+                    None,
+                    vec![anyhow::Error::new(e).context("Deserialization error")],
+                );
             }
         };
         Self::from_serialized(&graph, resources)
@@ -109,7 +73,7 @@ impl Graph {
     pub fn from_serialized(
         serialized: &SerializableGraph,
         resources: GraphResources,
-    ) -> (Option<Self>, Vec<GraphDeserializeError>) {
+    ) -> (Option<Self>, Vec<anyhow::Error>) {
         let SerializableGraph {
             nodes,
             inputs,
@@ -125,9 +89,7 @@ impl Graph {
 
         'node_loop: for ser_node in nodes {
             let Some(node_inst) = resources.node_registry.get(&ser_node.data.name) else {
-                errs.push(GraphDeserializeError::NodeNotFound(
-                    ser_node.data.name.clone(),
-                ));
+                errs.push(anyhow!("Node type not found: {}", ser_node.data.name));
                 continue;
             };
 
@@ -140,7 +102,7 @@ impl Graph {
             match node.deserialize_and_set_state(ser_node.state.clone(), &resources) {
                 Ok(_) => {}
                 Err(e) => {
-                    errs.push(GraphDeserializeError::NodeStateDeserializeError(e));
+                    errs.push(e.context("Failed to deserialize node state"));
                     continue 'node_loop;
                 }
             }
@@ -149,11 +111,12 @@ impl Graph {
                 resources: &resources,
             });
             if raw_inputs.len() != ser_node.inputs.len() {
-                errs.push(GraphDeserializeError::UnmatchedInputSlotCount {
-                    node: ser_node.id,
-                    expected: raw_inputs.len(),
-                    found: ser_node.inputs.len(),
-                });
+                errs.push(anyhow!(
+                    "Unmatched input slot count on node {:?}: expected {}, found {}",
+                    ser_node.id,
+                    raw_inputs.len(),
+                    ser_node.inputs.len()
+                ));
                 continue;
             }
             let mut node_inputs = HashMap::with_capacity(raw_inputs.len());
@@ -161,7 +124,11 @@ impl Graph {
             for (index, default) in raw_inputs.into_iter().enumerate() {
                 let id = ser_node.inputs[index];
                 let Some(slot) = inputs.get(&id) else {
-                    errs.push(GraphDeserializeError::MissingInputSlot(ser_node.id, id));
+                    errs.push(anyhow!(
+                        "Missing input slot on node {:?}: {:?}",
+                        ser_node.id,
+                        id
+                    ));
                     continue 'node_loop;
                 };
 
@@ -169,7 +136,7 @@ impl Graph {
                 let value_type_obj = match resources.type_registry.resolve_type(&type_id.id) {
                     Some(t) => t,
                     None => {
-                        errs.push(GraphDeserializeError::TypeNotFound(type_id.id));
+                        errs.push(anyhow!("Value type not found: {}", type_id.id));
                         continue 'node_loop;
                     }
                 };
@@ -179,7 +146,7 @@ impl Graph {
                 {
                     Ok(val) => val,
                     Err(e) => {
-                        errs.push(GraphDeserializeError::LiteralDeserializeError(e));
+                        errs.push(e.context("Failed to deserialize literal data"));
                         continue 'node_loop;
                     }
                 };
@@ -188,7 +155,7 @@ impl Graph {
                     match value_type_obj.deserialize_metadata(slot.metadata.clone()) {
                         Ok(metadata) => metadata,
                         Err(e) => {
-                            errs.push(GraphDeserializeError::LiteralDeserializeError(e));
+                            errs.push(e.context("Failed to deserialize literal data"));
                             continue 'node_loop;
                         }
                     };
@@ -212,12 +179,13 @@ impl Graph {
                 resources: &resources,
             });
             if raw_outputs.len() != ser_node.outputs.len() {
-                errs.push(GraphDeserializeError::UnmatchedOutputSlotCount {
-                    node: ser_node.id,
-                    node_name: node.id(),
-                    expected: raw_outputs.len(),
-                    found: ser_node.outputs.len(),
-                });
+                errs.push(anyhow!(
+                    "Unmatched output slot count on node {}({:?}): expected {}, found {}",
+                    node.id(),
+                    ser_node.id,
+                    raw_outputs.len(),
+                    ser_node.outputs.len()
+                ));
                 continue;
             }
             let mut node_outputs = HashMap::with_capacity(raw_outputs.len());
@@ -225,7 +193,11 @@ impl Graph {
             for (index, default) in raw_outputs.into_iter().enumerate() {
                 let id = ser_node.outputs[index];
                 let Some(_) = outputs.get(&id) else {
-                    errs.push(GraphDeserializeError::MissingOutputSlot(ser_node.id, id));
+                    errs.push(anyhow!(
+                        "Missing output slot on node {:?}: {:?}",
+                        ser_node.id,
+                        id
+                    ));
                     continue 'node_loop;
                 };
 
@@ -260,10 +232,11 @@ impl Graph {
                         e.get_mut().connected.insert(*input_id);
                     }
                     Entry::Vacant(_) => {
-                        errs.push(GraphDeserializeError::MissingConnectedSlot(
+                        errs.push(anyhow!(
+                            "Input slot {:?} on node {:?} is connected to missing output slot {:?}",
+                            input_id,
                             input.node_id,
-                            *input_id,
-                            connected_id,
+                            connected_id
                         ));
                         input.connected = None;
                     }
@@ -478,7 +451,7 @@ impl SerializableGraphFunction {
         &self,
         asset_id: Option<AssetId<SerializableGraphFunction>>,
         assets: &AssetRegistry,
-    ) -> (Option<GraphFunction>, Vec<GraphDeserializeError>) {
+    ) -> (Option<GraphFunction>, Vec<anyhow::Error>) {
         let resources = GraphResources {
             type_registry: GRAPH_FUNCTION_TYPE_REGISTRY.clone(),
             node_registry: GRAPH_FUNCTION_NODE_REGISTRY.clone(),
