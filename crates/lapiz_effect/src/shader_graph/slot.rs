@@ -221,6 +221,13 @@ pub trait GraphValueType: Send + Sync + 'static + DynClone {
         let ty = Arc::<Self>::from(dyn_clone::clone_box(self));
         vec![GraphDefaultInputSlot::new_boxed_default("value".into(), ty)]
     }
+    /// When the type is used in an input node, what inputs it requires.
+    fn as_input_node_inputs(&self) -> Vec<GraphDefaultInputSlot>
+    where
+        Self: Sized,
+    {
+        Vec::new()
+    }
     /// When the type is use in an input node, what it outputs.
     fn as_input_node_outputs(&self) -> Vec<GraphDefaultOutputSlot>
     where
@@ -380,6 +387,7 @@ pub trait ErasedGraphValueType: Send + Sync + 'static + DynClone + Downcast {
     ) -> Result<Box<dyn GraphShaderLiteralValue>>;
 
     fn as_output_node_inputs(&self) -> Vec<GraphDefaultInputSlot>;
+    fn as_input_node_inputs(&self) -> Vec<GraphDefaultInputSlot>;
     fn as_input_node_outputs(&self) -> Vec<GraphDefaultOutputSlot>;
     fn transfer_input_variable_to_output_slot(
         &self,
@@ -502,6 +510,10 @@ impl<T: GraphValueType> ErasedGraphValueType for T {
 
     fn as_output_node_inputs(&self) -> Vec<GraphDefaultInputSlot> {
         GraphValueType::as_output_node_inputs(self)
+    }
+
+    fn as_input_node_inputs(&self) -> Vec<GraphDefaultInputSlot> {
+        GraphValueType::as_input_node_inputs(self)
     }
 
     fn as_input_node_outputs(&self) -> Vec<GraphDefaultOutputSlot> {

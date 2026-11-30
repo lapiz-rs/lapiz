@@ -49,6 +49,7 @@ use crate::{
             layer_bounds_ident, layer_load_ident, layer_store_ident, layer_tile_info_ident,
             primitive::{F32Metadata, F32Type, I32Metadata, I32Type},
             push_buffer_binding, push_storage_layout,
+            vector::{ComponentMetadata, Vec2IType},
         },
         node::GraphNodeCodeGenContext,
         save::GraphValueTypeId,
@@ -393,6 +394,14 @@ impl GraphValueType for LayerType {
         ]
     }
 
+    fn as_input_node_inputs(&self) -> Vec<GraphDefaultInputSlot> {
+        vec![GraphDefaultInputSlot::new::<Vec2IType>(
+            "pixel_position".into(),
+            Default::default(),
+            ComponentMetadata::new(I32Metadata::new(-1000, 1000).allow_beyond_range()),
+        )]
+    }
+
     fn as_input_node_outputs(&self) -> Vec<GraphDefaultOutputSlot> {
         let color = match self.texel_type {
             TexelType::RGBA8 => GraphDefaultOutputSlot::new::<ColorType>("color".into()),
@@ -410,6 +419,7 @@ impl GraphValueType for LayerType {
         base_index: usize,
         ctx: &mut GraphNodeCodeGenContext,
     ) -> Result<String> {
+        let pixel_position = ctx.get_input(0)?;
         let color = ctx.get_output(base_index)?;
         let bounds = ctx.get_output(base_index + 1)?;
         ctx.output_slot_idents
@@ -419,7 +429,7 @@ impl GraphValueType for LayerType {
         let load = Ident::new(layer_load_ident(input_name));
         let input_bounds = Ident::new(layer_bounds_ident(input_name));
         let color_stmt = quote_statement! {
-            let #color = #load(dispatch_index);
+            let #color = #load(#pixel_position);
         };
         let bounds_stmt = quote_statement! {
             let #bounds = render::math::Rect(vec2f(#input_bounds.xy), vec2f(#input_bounds.zw));
