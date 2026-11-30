@@ -1,6 +1,6 @@
 use std::{collections::HashMap, sync::Arc};
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, anyhow, bail};
 use indexmap::IndexMap;
 
 use crate::{
@@ -45,47 +45,47 @@ pub struct EffectInstance {
 }
 
 impl EffectInstance {
-    pub fn from_asset(asset: &EffectAsset, resources: GraphResources) -> Result<Self> {
-        let inputs = asset
-            .inputs
-            .iter()
-            .map(|slot| {
-                Ok((
-                    slot.id,
-                    EffectInputSlot {
-                        name: slot.name.clone(),
-                        id: slot.id,
-                        ty: resources
-                            .type_registry
-                            .resolve_type(&slot.ty)
-                            .with_context(|| format!("Unknown effect input type '{}'", slot.ty))?
-                            .clone(),
-                    },
-                ))
-            })
-            .collect::<Result<IndexMap<_, _>>>()?;
-        let outputs = asset
-            .outputs
-            .iter()
-            .map(|slot| {
-                Ok((
-                    slot.id,
-                    EffectOutputSlot {
-                        name: slot.name.clone(),
-                        id: slot.id,
-                        ty: resources
-                            .type_registry
-                            .resolve_type(&slot.ty)
-                            .with_context(|| format!("Unknown effect output type '{}'", slot.ty))?
-                            .clone(),
-                    },
-                ))
-            })
-            .collect::<Result<IndexMap<_, _>>>()?;
+    pub fn from_asset(
+        asset: &EffectAsset,
+        resources: GraphResources,
+    ) -> (Option<Self>, Vec<anyhow::Error>) {
+        let mut errors = Vec::new();
+
+        let mut inputs = IndexMap::with_capacity(asset.inputs.len());
+        for slot in &asset.inputs {
+            let Some(ty) = resources.type_registry.resolve_type(&slot.ty) else {
+                errors.push(anyhow!("Unknown effect input type '{}'", slot.ty));
+                continue;
+            };
+            inputs.insert(
+                slot.id,
+                EffectInputSlot {
+                    name: slot.name.clone(),
+                    id: slot.id,
+                    ty: ty.clone(),
+                },
+            );
+        }
+
+        let mut outputs = IndexMap::with_capacity(asset.outputs.len());
+        for slot in &asset.outputs {
+            let Some(ty) = resources.type_registry.resolve_type(&slot.ty) else {
+                errors.push(anyhow!("Unknown effect output type '{}'", slot.ty));
+                continue;
+            };
+            outputs.insert(
+                slot.id,
+                EffectOutputSlot {
+                    name: slot.name.clone(),
+                    id: slot.id,
+                    ty: ty.clone(),
+                },
+            );
+        }
 
         let mut passes = IndexMap::with_capacity(asset.passes.len());
         for pass in &asset.passes {
-            let (graph, errors) = Graph::from_serialized(
+            let (graph, graph_errors) = Graph::from_serialized(
                 &pass.graph,
                 GraphResources {
                     type_registry: resources.type_registry.clone(),
@@ -93,10 +93,13 @@ impl EffectInstance {
                     assets: resources.assets.clone(),
                 },
             );
-            if let Some(error) = errors.first() {
-                bail!("Pass '{}' graph failed to deserialize: {error}", pass.name);
-            }
-            let graph = graph.context("Pass graph failed to deserialize")?;
+            errors.extend(graph_errors.into_iter().map(|error| {
+                error.context(format!("Pass '{}' graph failed to deserialize", pass.name))
+            }));
+            let Some(graph) = graph else {
+                errors.push(anyhow!("Pass '{}' graph failed to deserialize", pass.name));
+                continue;
+            };
             passes.insert(
                 pass.id,
                 EffectPass {
@@ -113,8 +116,11 @@ impl EffectInstance {
             inputs,
             outputs,
         };
-        instance.sync_pass_graph_effect_properties()?;
-        Ok(instance)
+        if let Err(error) = instance.sync_pass_graph_effect_properties() {
+            errors.push(error);
+        }
+
+        (Some(instance), errors)
     }
 
     pub fn as_asset(&self) -> Result<EffectAsset> {

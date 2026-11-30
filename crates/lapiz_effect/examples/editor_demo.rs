@@ -122,7 +122,11 @@ fn load_instance(path: &Path) -> Option<EffectInstance> {
     let mut file = File::open(path).ok()?;
     let relative_path = Path::new(path.file_name()?);
     let asset = EffectAssetSerializer.read(relative_path, &mut file).ok()?;
-    EffectInstance::from_asset(&asset, graph_resources()).ok()
+    let (instance, errors) = EffectInstance::from_asset(&asset, graph_resources());
+    if !errors.is_empty() {
+        eprintln!("effect deserialized with errors: {errors:?}");
+    }
+    instance
 }
 
 fn input_node(

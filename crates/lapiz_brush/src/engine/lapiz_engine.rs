@@ -142,8 +142,21 @@ impl BrushEngine for LapizBrushEngine {
     where
         Self: Sized,
     {
-        let instance =
-            BrushPresetInstance::new(brush, asset_id.map(|id| id.into_untyped()), assets.clone())?;
+        let (maybe_instance, errors) =
+            BrushPresetInstance::new(brush, asset_id.map(|id| id.into_untyped()), assets.clone());
+        if !errors.is_empty() {
+            log::error!(
+                "Brush preset '{}' deserialized with errors: {:?}",
+                brush.metadata.name,
+                errors
+            );
+        }
+        let instance = maybe_instance.with_context(|| {
+            format!(
+                "Failed to deserialize brush preset '{}'",
+                brush.metadata.name
+            )
+        })?;
         let resources = BrushEffectResources::new(assets);
 
         Ok(Self {

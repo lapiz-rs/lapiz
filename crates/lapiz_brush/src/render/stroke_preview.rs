@@ -68,8 +68,21 @@ pub fn generate_stroke_preview_compiled(
     asset_id: Option<UntypedAssetId>,
     globals: &Globals,
 ) -> BoxFuture<'static, Result<RgbaImage>> {
-    let instance = BrushPresetInstance::new(brush, asset_id, globals.assets().clone())
-        .map_err(|error| anyhow!("Failed to create brush preset instance: {error:#}"));
+    let (maybe_instance, errors) =
+        BrushPresetInstance::new(brush, asset_id, globals.assets().clone());
+    if !errors.is_empty() {
+        log::error!(
+            "Brush preset '{}' deserialized with errors: {:?}",
+            brush.metadata.name,
+            errors
+        );
+    }
+    let instance = maybe_instance.ok_or_else(|| {
+        anyhow!(
+            "Failed to create brush preset instance '{}'",
+            brush.metadata.name
+        )
+    });
     let device = globals.render_device().clone();
     let queue = globals.render_queue().clone();
 

@@ -1,3 +1,4 @@
+use anyhow::{Result, anyhow};
 use indexmap::IndexMap;
 use lapiz_assets::{
     asset::{AssetHandle, AssetId},
@@ -42,67 +43,95 @@ impl FilterInstance {
     pub fn from_asset(
         handle: &AssetHandle<FilterPreset>,
         assets: &AssetRegistry,
-    ) -> anyhow::Result<Self> {
-        let preset = handle
-            .get()
-            .map_err(|e| anyhow::anyhow!("Filter preset asset is not loaded yet: {e}"))?;
-        let mut instance = Self::new(&preset, filter_graph_resources(assets.clone()))?;
-        instance.filter_id = Some(handle.id());
-        Ok(instance)
+    ) -> (Option<Self>, Vec<anyhow::Error>) {
+        let preset = match handle.get() {
+            Ok(preset) => preset,
+            Err(e) => {
+                return (
+                    None,
+                    vec![anyhow!("Filter preset asset is not loaded yet: {e}")],
+                );
+            }
+        };
+        let (mut instance, errors) = Self::new(&preset, filter_graph_resources(assets.clone()));
+        if let Some(instance) = &mut instance {
+            instance.filter_id = Some(handle.id());
+        }
+        (instance, errors)
     }
 
-    pub fn new(preset: &FilterPreset, resources: GraphResources) -> anyhow::Result<Self> {
-        let effect = EffectInstance::from_asset(&preset.effect, resources.clone())?;
+    pub fn new(
+        preset: &FilterPreset,
+        resources: GraphResources,
+    ) -> (Option<Self>, Vec<anyhow::Error>) {
+        let (maybe_effect, effect_errors) =
+            EffectInstance::from_asset(&preset.effect, resources.clone());
+        let mut errors = effect_errors
+            .into_iter()
+            .map(|error| {
+                error.context(format!(
+                    "Filter preset '{}' effect failed to deserialize",
+                    preset.metadata.name
+                ))
+            })
+            .collect::<Vec<_>>();
+        let Some(effect) = maybe_effect else {
+            errors.push(anyhow!(
+                "Failed to deserialize filter preset '{}' effect",
+                preset.metadata.name
+            ));
+            return (None, errors);
+        };
 
         let mut parameters = IndexMap::new();
         for (id, slot) in &effect.inputs {
-            if let Some(persisted) = preset.parameters.get(id) {
-                match persisted
+            let value = match preset.parameters.get(id) {
+                Some(persisted) => match persisted
                     .value
                     .deserialize(&resources.type_registry, &resources.assets)
                 {
-                    Ok(value) => {
-                        parameters.insert(
-                            *id,
-                            FilterParameter {
-                                name: slot.name.clone(),
-                                value,
-                            },
-                        );
-                        continue;
-                    }
-                    Err(e) => {
-                        log::warn!(
-                            "Filter parameter '{}' failed to deserialize, using default: {e}",
+                    Ok(value) => value,
+                    Err(error) => {
+                        errors.push(anyhow::Error::new(error).context(format!(
+                            "Filter parameter '{}' failed to deserialize, using default",
                             slot.name
-                        );
+                        )));
+                        GraphLiteral::new_boxed_default(slot.ty.clone())
                     }
-                }
-            }
+                },
+                None => GraphLiteral::new_boxed_default(slot.ty.clone()),
+            };
             parameters.insert(
                 *id,
                 FilterParameter {
                     name: slot.name.clone(),
-                    value: GraphLiteral::new_boxed_default(slot.ty.clone()),
+                    value,
                 },
             );
         }
 
-        for id in preset.parameters.keys() {
+        for (id, persisted) in &preset.parameters {
             if !effect.inputs.contains_key(id) {
-                log::warn!("Filter preset has a parameter with no matching effect input");
+                errors.push(anyhow!(
+                    "Filter preset '{}' has a parameter '{}' with no matching effect input",
+                    preset.metadata.name,
+                    persisted.name
+                ));
             }
         }
 
-        Ok(Self {
-            filter_id: None,
-            metadata: preset.metadata.clone(),
-            effect,
-            parameters,
-        })
+        (
+            Some(Self {
+                filter_id: None,
+                metadata: preset.metadata.clone(),
+                effect,
+                parameters,
+            }),
+            errors,
+        )
     }
 
-    pub fn as_asset(&self, assets: &AssetRegistry) -> anyhow::Result<FilterPreset> {
+    pub fn as_asset(&self, assets: &AssetRegistry) -> Result<FilterPreset> {
         let mut parameters = IndexMap::new();
         for (id, parameter) in &self.parameters {
             parameters.insert(
