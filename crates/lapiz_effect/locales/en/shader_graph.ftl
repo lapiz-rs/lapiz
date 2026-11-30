@@ -101,6 +101,7 @@ no_parameters = No parameters.
 subtract = Subtract
 multiply = Multiply
 divide = Divide
+modulo = Modulo
 acos = Acos
 acosh = Acosh
 asin = Asin

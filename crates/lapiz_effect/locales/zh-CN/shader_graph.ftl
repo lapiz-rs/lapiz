@@ -101,6 +101,7 @@ no_parameters = 无参数。
 subtract = 减
 multiply = 乘
 divide = 除
+modulo = 取模
 acos = 反余弦（acos）
 acosh = 双曲反余弦（acosh）
 asin = 反正弦（asin）

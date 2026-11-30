@@ -49,6 +49,7 @@ pub enum ScalarMathNodeMode {
     Subtract,
     Multiply,
     Divide,
+    Modulo,
     Acos,
     Acosh,
     Asin,
@@ -83,11 +84,12 @@ pub enum ScalarMathNodeMode {
 }
 
 impl ScalarMathNodeMode {
-    pub const ALL: [ScalarMathNodeMode; 35] = [
+    pub const ALL: [ScalarMathNodeMode; 36] = [
         ScalarMathNodeMode::Add,
         ScalarMathNodeMode::Subtract,
         ScalarMathNodeMode::Multiply,
         ScalarMathNodeMode::Divide,
+        ScalarMathNodeMode::Modulo,
         ScalarMathNodeMode::Acos,
         ScalarMathNodeMode::Acosh,
         ScalarMathNodeMode::Asin,
@@ -164,7 +166,7 @@ impl GraphNode for ScalarMathNode {
                 GraphDefaultInputSlot::new::<F32Type>("a".into(), 1.0, general.clone()),
                 GraphDefaultInputSlot::new::<F32Type>("b".into(), 1.0, general),
             ],
-            ScalarMathNodeMode::Divide => vec![
+            ScalarMathNodeMode::Divide | ScalarMathNodeMode::Modulo => vec![
                 GraphDefaultInputSlot::new::<F32Type>("dividend".into(), 0.0, general.clone()),
                 GraphDefaultInputSlot::new::<F32Type>("divisor".into(), 1.0, general),
             ],
@@ -334,6 +336,10 @@ impl GraphNode for ScalarMathNode {
                 let b = b?;
                 quote_expression! { #a / #b }
             }
+            ScalarMathNodeMode::Modulo => {
+                let b = b?;
+                quote_expression! { #a % #b }
+            }
             ScalarMathNodeMode::Acos => quote_expression! { acos(#a) },
             ScalarMathNodeMode::Acosh => quote_expression! { acosh(#a) },
             ScalarMathNodeMode::Asin => quote_expression! { asin(#a) },
@@ -448,6 +454,7 @@ pub enum VectorMathNodeMode {
     Subtract,
     Multiply,
     Divide,
+    Modulo,
     Acos,
     Acosh,
     Asin,
@@ -486,11 +493,12 @@ pub enum VectorMathNodeMode {
 }
 
 impl VectorMathNodeMode {
-    pub const ALL: [VectorMathNodeMode; 39] = [
+    pub const ALL: [VectorMathNodeMode; 40] = [
         VectorMathNodeMode::Add,
         VectorMathNodeMode::Subtract,
         VectorMathNodeMode::Multiply,
         VectorMathNodeMode::Divide,
+        VectorMathNodeMode::Modulo,
         VectorMathNodeMode::Acos,
         VectorMathNodeMode::Acosh,
         VectorMathNodeMode::Asin,
@@ -573,7 +581,7 @@ impl GraphNode for VectorMathNode {
                 vector_input_slot(dim, "a", [1.0; 4], general.clone()),
                 vector_input_slot(dim, "b", [1.0; 4], general),
             ],
-            VectorMathNodeMode::Divide => vec![
+            VectorMathNodeMode::Divide | VectorMathNodeMode::Modulo => vec![
                 vector_input_slot(dim, "dividend", [0.0; 4], general.clone()),
                 vector_input_slot(dim, "divisor", [1.0; 4], general),
             ],
@@ -702,6 +710,7 @@ impl GraphNode for VectorMathNode {
             | VectorMathNodeMode::Subtract
             | VectorMathNodeMode::Multiply
             | VectorMathNodeMode::Divide
+            | VectorMathNodeMode::Modulo
             | VectorMathNodeMode::Acos
             | VectorMathNodeMode::Acosh
             | VectorMathNodeMode::Asin
@@ -812,6 +821,10 @@ impl GraphNode for VectorMathNode {
             VectorMathNodeMode::Divide => {
                 let b = b?;
                 quote_expression! { #a / #b }
+            }
+            VectorMathNodeMode::Modulo => {
+                let b = b?;
+                quote_expression! { #a % #b }
             }
             VectorMathNodeMode::Acos => quote_expression! { acos(#a) },
             VectorMathNodeMode::Acosh => quote_expression! { acosh(#a) },
