@@ -518,8 +518,8 @@ impl FilterEditor {
     }
 
     fn view_preview<'a>(&'a self) -> EditorElement<'a> {
-        let preview: EditorElement<'a> = if let Some(error) = self.preview_error.as_ref() {
-            label(error).muted().into()
+        let preview = if let Some(error) = self.preview_error.as_ref() {
+            EditorElement::from(label(error).muted())
         } else if let Some(target) = self.preview_target {
             let binding = self
                 .preview_result
@@ -768,7 +768,7 @@ impl FilterEditor {
     }
 }
 
-fn resolve_preview_target(canvas: &Canvas) -> std::result::Result<PreviewTarget, String> {
+fn resolve_preview_target(canvas: &Canvas) -> Result<PreviewTarget, String> {
     let layer_stack = canvas.image.layer_stack();
     let is_rgba8_pixel_layer = |layer_id: &LayerId| {
         layer_stack

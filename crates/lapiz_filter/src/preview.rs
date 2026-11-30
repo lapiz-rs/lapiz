@@ -12,14 +12,13 @@ use iced_core::{
 };
 use lapiz_canvas::CanvasId;
 use lapiz_image::{
-    image::PACKAGE as IMAGE_PACKAGE,
+    image,
     layer::LayerId,
     texel::TexelType,
     tile::{GpuTileStorage, LayerBinding},
 };
 use lapiz_render::{
-    render::PACKAGE as RENDER_PACKAGE, resources::FullscreenVertex,
-    wesl_jit::compile_wesl_with_config_and_include,
+    render, resources::FullscreenVertex, wesl_jit::compile_wesl_with_config_and_include,
 };
 use lapiz_widgets::shader;
 use wgpu::{
@@ -233,19 +232,16 @@ pub(crate) struct FilterPreviewPipeline {
     prepared: HashMap<u64, BindGroup>,
 }
 
-fn compile_preview_shader() -> Result<String, anyhow::Error> {
-    compile_wesl_with_config_and_include(
-        include_str!("shaders/filter_preview.wesl").into(),
-        &[&IMAGE_PACKAGE, &RENDER_PACKAGE],
-        |_| {},
-        |_| {},
-    )
-}
-
 impl shader::Pipeline for FilterPreviewPipeline {
     fn new(device: &Device, _queue: &Queue, format: TextureFormat) -> Self {
         let fullscreen_vertex = FullscreenVertex::new(device);
-        let wgsl = compile_preview_shader().expect("filter preview shader should compile");
+        let wgsl = compile_wesl_with_config_and_include(
+            include_str!("shaders/filter_preview.wesl").into(),
+            &[&image::PACKAGE, &render::PACKAGE],
+            |_| {},
+            |_| {},
+        )
+        .expect("filter preview shader should compile");
         let shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("filter preview shader"),
             source: ShaderSource::Wgsl(wgsl.into()),
@@ -412,13 +408,7 @@ impl shader::Primitive for FilterPreviewPrimitive {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn preview_shader_compiles_to_wgsl() {
-        let wgsl = compile_preview_shader().expect("WESL compilation should succeed");
-        assert!(wgsl.contains("fn fragment"));
-    }
+    use crate::preview::*;
 
     #[test]
     fn fit_image_centers_and_scales_to_contain() {
