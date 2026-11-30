@@ -1,5 +1,8 @@
-use glam::{Vec2, Vec4};
+use glam::{Vec2, Vec3, Vec4};
+use iced_core::Length;
 use lapiz_effect_derive::stateless;
+use lapiz_i18n::Translated;
+use lapiz_widgets::combo_box;
 use wesl::syntax::{
     Declaration, DeclarationKind, Expression, FunctionCall, Ident, NamedComponentExpression, Span,
     Spanned, Statement, TypeExpression,
@@ -9,102 +12,290 @@ use wesl_quote::quote_statement;
 use crate::{
     random_oklch_hue_chroma,
     shader_graph::{
-        builtin::types::{
-            compound::{ColorMetadata, ColorType},
-            primitive::{F32Metadata, F32Type},
-            vector::{ComponentMetadata, Vec2FType},
+        GraphElement,
+        builtin::{
+            nodes::VectorDimension,
+            types::{
+                compound::{ColorMetadata, ColorType},
+                primitive::{F32Metadata, F32Type},
+                vector::{ComponentMetadata, Vec2FType, Vec3FType, Vec4FType},
+            },
         },
         node::{
-            GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
+            GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
+            GraphNodeDefaultStateContext, GraphNodeUpdateContext, GraphNodeViewContext,
             StatelessCommonGraphNode,
         },
-        slot::{GraphDefaultInputSlot, GraphDefaultOutputSlot},
+        slot::{ErasedGraphLiteralUpdateMessage, GraphDefaultInputSlot, GraphDefaultOutputSlot},
     },
 };
 
-/// Shader graph node that splits a 2D vector ([`Vec2FType`]) into its scalar `x` and `y` components ([`F32Type`]).
+/// UI message emitted by [`SplitComponentsNode`] and [`CombineComponentsNode`].
+#[derive(Clone)]
+pub enum ComponentNodeMessage {
+    DimensionChanged(VectorDimension),
+    LiteralUpdate(ErasedGraphLiteralUpdateMessage),
+}
+
+/// Shader graph node that splits a 2D, 3D, or 4D vector into its scalar components ([`F32Type`]).
 #[derive(Default, Clone)]
 pub struct SplitComponentsNode;
 
-#[stateless]
-impl StatelessCommonGraphNode for SplitComponentsNode {
+impl GraphNode for SplitComponentsNode {
+    type State = VectorDimension;
+    type Message = ComponentNodeMessage;
+
     fn id(&self) -> &'static str {
         "split_components_node"
+    }
+
+    fn default_state(&self, _: GraphNodeDefaultStateContext<'_>) -> Self::State {
+        VectorDimension::Vec2
     }
 
     fn header_hue_chroma(&self) -> (f32, f32) {
         random_oklch_hue_chroma!(SplitComponentsNode)
     }
 
-    fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
-        vec![GraphDefaultInputSlot::new::<Vec2FType>(
-            "vector".into(),
-            Vec2::ZERO,
-            ComponentMetadata::new(F32Metadata::new(-1.0, 1.0).allow_beyond_range()),
-        )]
+    fn create_inputs(
+        &self,
+        state: &Self::State,
+        _: GraphNodeCreateSlotsContext<'_>,
+    ) -> Vec<GraphDefaultInputSlot> {
+        let meta = F32Metadata::new(-1.0, 1.0).allow_beyond_range();
+        let slot = match state {
+            VectorDimension::Vec2 => GraphDefaultInputSlot::new::<Vec2FType>(
+                "vector".into(),
+                Vec2::ZERO,
+                ComponentMetadata::new(meta),
+            ),
+            VectorDimension::Vec3 => GraphDefaultInputSlot::new::<Vec3FType>(
+                "vector".into(),
+                Vec3::ZERO,
+                ComponentMetadata::new(meta),
+            ),
+            VectorDimension::Vec4 => GraphDefaultInputSlot::new::<Vec4FType>(
+                "vector".into(),
+                Vec4::ZERO,
+                ComponentMetadata::new(meta),
+            ),
+        };
+        vec![slot]
     }
 
-    fn create_outputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultOutputSlot> {
-        vec![
-            GraphDefaultOutputSlot::new::<F32Type>("x".into()),
-            GraphDefaultOutputSlot::new::<F32Type>("y".into()),
-        ]
+    fn create_outputs(
+        &self,
+        state: &Self::State,
+        _: GraphNodeCreateSlotsContext<'_>,
+    ) -> Vec<GraphDefaultOutputSlot> {
+        match state {
+            VectorDimension::Vec2 => vec![
+                GraphDefaultOutputSlot::new::<F32Type>("x".into()),
+                GraphDefaultOutputSlot::new::<F32Type>("y".into()),
+            ],
+            VectorDimension::Vec3 => vec![
+                GraphDefaultOutputSlot::new::<F32Type>("x".into()),
+                GraphDefaultOutputSlot::new::<F32Type>("y".into()),
+                GraphDefaultOutputSlot::new::<F32Type>("z".into()),
+            ],
+            VectorDimension::Vec4 => vec![
+                GraphDefaultOutputSlot::new::<F32Type>("x".into()),
+                GraphDefaultOutputSlot::new::<F32Type>("y".into()),
+                GraphDefaultOutputSlot::new::<F32Type>("z".into()),
+                GraphDefaultOutputSlot::new::<F32Type>("w".into()),
+            ],
+        }
+    }
+
+    fn view<'a>(
+        &self,
+        state: &'a Self::State,
+        ctx: GraphNodeViewContext<'a>,
+    ) -> GraphElement<'a, Self::Message> {
+        ctx.view_all_slots_with_header(
+            combo_box(
+                VectorDimension::ALL
+                    .into_iter()
+                    .map(Translated)
+                    .collect::<Vec<_>>(),
+                Some(Translated(*state)),
+                |option| ComponentNodeMessage::DimensionChanged(option.into_inner()),
+            )
+            .width(Length::Fill),
+            ComponentNodeMessage::LiteralUpdate,
+        )
+    }
+
+    fn update(
+        &self,
+        state: &mut Self::State,
+        message: Self::Message,
+        mut ctx: GraphNodeUpdateContext<'_>,
+    ) {
+        match message {
+            ComponentNodeMessage::DimensionChanged(dimension) => *state = dimension,
+            ComponentNodeMessage::LiteralUpdate(message) => ctx.update_literal(message),
+        }
     }
 
     fn generate_code(
         &self,
+        state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         let input_vector = ctx.get_input(0)?;
         let output_x = ctx.get_output(0)?;
         let output_y = ctx.get_output(1)?;
 
-        Ok(format!(
-            "{}\n{}\n",
-            quote_statement! { let #output_x = #input_vector.x; },
-            quote_statement! { let #output_y = #input_vector.y; }
-        ))
+        match state {
+            VectorDimension::Vec2 => Ok(format!(
+                "{}\n{}\n",
+                quote_statement! { let #output_x = #input_vector.x; },
+                quote_statement! { let #output_y = #input_vector.y; }
+            )),
+            VectorDimension::Vec3 => {
+                let output_z = ctx.get_output(2)?;
+                Ok(format!(
+                    "{}\n{}\n{}\n",
+                    quote_statement! { let #output_x = #input_vector.x; },
+                    quote_statement! { let #output_y = #input_vector.y; },
+                    quote_statement! { let #output_z = #input_vector.z; }
+                ))
+            }
+            VectorDimension::Vec4 => {
+                let output_z = ctx.get_output(2)?;
+                let output_w = ctx.get_output(3)?;
+                Ok(format!(
+                    "{}\n{}\n{}\n{}\n",
+                    quote_statement! { let #output_x = #input_vector.x; },
+                    quote_statement! { let #output_y = #input_vector.y; },
+                    quote_statement! { let #output_z = #input_vector.z; },
+                    quote_statement! { let #output_w = #input_vector.w; }
+                ))
+            }
+        }
     }
 }
 
-/// Shader graph node that combines two scalar `x` and `y` values ([`F32Type`]) into a 2D vector ([`Vec2FType`]).
+/// Shader graph node that combines scalar components ([`F32Type`]) into a 2D, 3D, or 4D vector.
 #[derive(Default, Clone)]
 pub struct CombineComponentsNode;
 
-#[stateless]
-impl StatelessCommonGraphNode for CombineComponentsNode {
+impl GraphNode for CombineComponentsNode {
+    type State = VectorDimension;
+    type Message = ComponentNodeMessage;
+
     fn id(&self) -> &'static str {
         "combine_components_node"
+    }
+
+    fn default_state(&self, _: GraphNodeDefaultStateContext<'_>) -> Self::State {
+        VectorDimension::Vec2
     }
 
     fn header_hue_chroma(&self) -> (f32, f32) {
         random_oklch_hue_chroma!(CombineComponentsNode)
     }
 
-    fn create_inputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultInputSlot> {
+    fn create_inputs(
+        &self,
+        state: &Self::State,
+        _: GraphNodeCreateSlotsContext<'_>,
+    ) -> Vec<GraphDefaultInputSlot> {
         let metadata = F32Metadata::new(-1.0, 1.0).allow_beyond_range();
-        vec![
-            GraphDefaultInputSlot::new::<F32Type>("x".into(), 0.0, metadata.clone()),
-            GraphDefaultInputSlot::new::<F32Type>("y".into(), 0.0, metadata),
-        ]
+        match state {
+            VectorDimension::Vec2 => vec![
+                GraphDefaultInputSlot::new::<F32Type>("x".into(), 0.0, metadata.clone()),
+                GraphDefaultInputSlot::new::<F32Type>("y".into(), 0.0, metadata),
+            ],
+            VectorDimension::Vec3 => vec![
+                GraphDefaultInputSlot::new::<F32Type>("x".into(), 0.0, metadata.clone()),
+                GraphDefaultInputSlot::new::<F32Type>("y".into(), 0.0, metadata.clone()),
+                GraphDefaultInputSlot::new::<F32Type>("z".into(), 0.0, metadata),
+            ],
+            VectorDimension::Vec4 => vec![
+                GraphDefaultInputSlot::new::<F32Type>("x".into(), 0.0, metadata.clone()),
+                GraphDefaultInputSlot::new::<F32Type>("y".into(), 0.0, metadata.clone()),
+                GraphDefaultInputSlot::new::<F32Type>("z".into(), 0.0, metadata.clone()),
+                GraphDefaultInputSlot::new::<F32Type>("w".into(), 0.0, metadata),
+            ],
+        }
     }
 
-    fn create_outputs(&self, _: GraphNodeCreateSlotsContext<'_>) -> Vec<GraphDefaultOutputSlot> {
-        vec![GraphDefaultOutputSlot::new::<Vec2FType>("vector".into())]
+    fn create_outputs(
+        &self,
+        state: &Self::State,
+        _: GraphNodeCreateSlotsContext<'_>,
+    ) -> Vec<GraphDefaultOutputSlot> {
+        let slot = match state {
+            VectorDimension::Vec2 => GraphDefaultOutputSlot::new::<Vec2FType>("vector".into()),
+            VectorDimension::Vec3 => GraphDefaultOutputSlot::new::<Vec3FType>("vector".into()),
+            VectorDimension::Vec4 => GraphDefaultOutputSlot::new::<Vec4FType>("vector".into()),
+        };
+        vec![slot]
+    }
+
+    fn view<'a>(
+        &self,
+        state: &'a Self::State,
+        ctx: GraphNodeViewContext<'a>,
+    ) -> GraphElement<'a, Self::Message> {
+        ctx.view_all_slots_with_header(
+            combo_box(
+                VectorDimension::ALL
+                    .into_iter()
+                    .map(Translated)
+                    .collect::<Vec<_>>(),
+                Some(Translated(*state)),
+                |option| ComponentNodeMessage::DimensionChanged(option.into_inner()),
+            )
+            .width(Length::Fill),
+            ComponentNodeMessage::LiteralUpdate,
+        )
+    }
+
+    fn update(
+        &self,
+        state: &mut Self::State,
+        message: Self::Message,
+        mut ctx: GraphNodeUpdateContext<'_>,
+    ) {
+        match message {
+            ComponentNodeMessage::DimensionChanged(dimension) => *state = dimension,
+            ComponentNodeMessage::LiteralUpdate(message) => ctx.update_literal(message),
+        }
     }
 
     fn generate_code(
         &self,
+        state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         let input_x = ctx.get_input(0)?;
         let input_y = ctx.get_input(1)?;
         let output_vector = ctx.get_output(0)?;
 
-        Ok(format!(
-            "{}\n",
-            quote_statement! { let #output_vector = vec2f(#input_x, #input_y); }
-        ))
+        match state {
+            VectorDimension::Vec2 => Ok(format!(
+                "{}\n",
+                quote_statement! { let #output_vector = vec2f(#input_x, #input_y); }
+            )),
+            VectorDimension::Vec3 => {
+                let input_z = ctx.get_input(2)?;
+                Ok(format!(
+                    "{}\n",
+                    quote_statement! { let #output_vector = vec3f(#input_x, #input_y, #input_z); }
+                ))
+            }
+            VectorDimension::Vec4 => {
+                let input_z = ctx.get_input(2)?;
+                let input_w = ctx.get_input(3)?;
+                Ok(format!(
+                    "{}\n",
+                    quote_statement! { let #output_vector = vec4f(#input_x, #input_y, #input_z, #input_w); }
+                ))
+            }
+        }
     }
 }
 

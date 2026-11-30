@@ -134,6 +134,7 @@ impl GraphSerializable for PassInputNodeState {
 #[derive(Debug, Clone)]
 pub enum PassInputNodeMessage {
     SourceSelected(Option<PassInputChoice>),
+    LiteralUpdate(ErasedGraphLiteralUpdateMessage),
 }
 
 impl GraphNode for PassInputNode {
@@ -159,10 +160,13 @@ impl GraphNode for PassInputNode {
 
     fn create_inputs(
         &self,
-        _: &Self::State,
+        state: &Self::State,
         _: GraphNodeCreateSlotsContext<'_>,
     ) -> Vec<GraphDefaultInputSlot> {
-        vec![]
+        match &state.cached_ty {
+            None => vec![],
+            Some(ty) => ty.as_input_node_inputs(),
+        }
     }
 
     fn create_outputs(
@@ -205,9 +209,15 @@ impl GraphNode for PassInputNode {
         .placeholder(t!("unbound"))
         .width(Length::Fill);
 
-        column![selector, Flex::column(ctx.view_all_outputs()).gap(2.0),]
-            .gap(4.0)
-            .width(Length::Fill)
+        let mut content = column![selector].gap(4.0).width(Length::Fill);
+        if !ctx.inputs.is_empty() {
+            content = content.push(
+                Flex::column(ctx.view_all_inputs(PassInputNodeMessage::LiteralUpdate)).gap(2.0),
+            );
+        }
+
+        content
+            .push(Flex::column(ctx.view_all_outputs()).gap(2.0))
             .into()
     }
 
@@ -215,7 +225,7 @@ impl GraphNode for PassInputNode {
         &self,
         state: &mut Self::State,
         message: Self::Message,
-        _: GraphNodeUpdateContext<'_>,
+        mut ctx: GraphNodeUpdateContext<'_>,
     ) {
         match message {
             PassInputNodeMessage::SourceSelected(Some(choice)) => {
@@ -226,6 +236,7 @@ impl GraphNode for PassInputNode {
                 state.input = None;
                 state.cached_ty = None;
             }
+            PassInputNodeMessage::LiteralUpdate(message) => ctx.update_literal(message),
         }
     }
 

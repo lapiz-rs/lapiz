@@ -1,11 +1,11 @@
 use std::f32::consts::PI;
 
 use bevy_math::Rect;
-use glam::Vec2;
+use glam::{Vec2, Vec3, Vec4};
 use iced_core::Length;
 use lapiz_effect_derive::stateless;
 use lapiz_i18n::Translated;
-use lapiz_widgets::combo_box;
+use lapiz_widgets::{column, combo_box};
 use parse_display::Display;
 use serde::{Deserialize, Serialize};
 use wesl::syntax::{
@@ -20,10 +20,13 @@ use crate::{
     random_oklch_hue_chroma,
     shader_graph::{
         GraphElement,
-        builtin::types::{
-            compound::{RectMetadata, RectType},
-            primitive::{F32Metadata, F32Type},
-            vector::{ComponentMetadata, Vec2FType},
+        builtin::{
+            nodes::VectorDimension,
+            types::{
+                compound::{RectMetadata, RectType},
+                primitive::{F32Metadata, F32Type},
+                vector::{ComponentMetadata, Vec2FType, Vec3FType, Vec4FType},
+            },
         },
         node::{
             GraphNode, GraphNodeCodeGenContext, GraphNodeCodeGenError, GraphNodeCreateSlotsContext,
@@ -46,6 +49,7 @@ pub enum ScalarMathNodeMode {
     Subtract,
     Multiply,
     Divide,
+    Modulo,
     Acos,
     Acosh,
     Asin,
@@ -80,11 +84,12 @@ pub enum ScalarMathNodeMode {
 }
 
 impl ScalarMathNodeMode {
-    pub const ALL: [ScalarMathNodeMode; 35] = [
+    pub const ALL: [ScalarMathNodeMode; 36] = [
         ScalarMathNodeMode::Add,
         ScalarMathNodeMode::Subtract,
         ScalarMathNodeMode::Multiply,
         ScalarMathNodeMode::Divide,
+        ScalarMathNodeMode::Modulo,
         ScalarMathNodeMode::Acos,
         ScalarMathNodeMode::Acosh,
         ScalarMathNodeMode::Asin,
@@ -161,7 +166,7 @@ impl GraphNode for ScalarMathNode {
                 GraphDefaultInputSlot::new::<F32Type>("a".into(), 1.0, general.clone()),
                 GraphDefaultInputSlot::new::<F32Type>("b".into(), 1.0, general),
             ],
-            ScalarMathNodeMode::Divide => vec![
+            ScalarMathNodeMode::Divide | ScalarMathNodeMode::Modulo => vec![
                 GraphDefaultInputSlot::new::<F32Type>("dividend".into(), 0.0, general.clone()),
                 GraphDefaultInputSlot::new::<F32Type>("divisor".into(), 1.0, general),
             ],
@@ -331,6 +336,10 @@ impl GraphNode for ScalarMathNode {
                 let b = b?;
                 quote_expression! { #a / #b }
             }
+            ScalarMathNodeMode::Modulo => {
+                let b = b?;
+                quote_expression! { #a % #b }
+            }
             ScalarMathNodeMode::Acos => quote_expression! { acos(#a) },
             ScalarMathNodeMode::Acosh => quote_expression! { acosh(#a) },
             ScalarMathNodeMode::Asin => quote_expression! { asin(#a) },
@@ -384,9 +393,58 @@ impl GraphNode for ScalarMathNode {
     }
 }
 
-/// Shader graph node that performs a configurable mathematical or geometric operation on 2D vectors ([`Vec2FType`]).
+/// Shader graph node that performs a configurable mathematical or geometric operation on 2D, 3D, or 4D floating-point vectors.
 #[derive(Default, Clone)]
 pub struct VectorMathNode;
+
+/// Per-instance state for [`VectorMathNode`], storing the selected operation mode and vector dimension.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct VectorMathNodeState {
+    pub mode: VectorMathNodeMode,
+    pub dimension: VectorDimension,
+}
+
+impl Default for VectorMathNodeState {
+    fn default() -> Self {
+        Self {
+            mode: VectorMathNodeMode::Add,
+            dimension: VectorDimension::Vec2,
+        }
+    }
+}
+
+fn vector_input_slot(
+    dimension: VectorDimension,
+    name: &str,
+    value: [f32; 4],
+    metadata: F32Metadata,
+) -> GraphDefaultInputSlot {
+    match dimension {
+        VectorDimension::Vec2 => GraphDefaultInputSlot::new::<Vec2FType>(
+            name.into(),
+            Vec2::new(value[0], value[1]),
+            ComponentMetadata::new(metadata),
+        ),
+        VectorDimension::Vec3 => GraphDefaultInputSlot::new::<Vec3FType>(
+            name.into(),
+            Vec3::new(value[0], value[1], value[2]),
+            ComponentMetadata::new(metadata),
+        ),
+        VectorDimension::Vec4 => GraphDefaultInputSlot::new::<Vec4FType>(
+            name.into(),
+            Vec4::from_array(value),
+            ComponentMetadata::new(metadata),
+        ),
+    }
+}
+
+fn vector_output_slot(dimension: VectorDimension, name: &str) -> GraphDefaultOutputSlot {
+    match dimension {
+        VectorDimension::Vec2 => GraphDefaultOutputSlot::new::<Vec2FType>(name.into()),
+        VectorDimension::Vec3 => GraphDefaultOutputSlot::new::<Vec3FType>(name.into()),
+        VectorDimension::Vec4 => GraphDefaultOutputSlot::new::<Vec4FType>(name.into()),
+    }
+}
 
 /// Mathematical operation mode for [`VectorMathNode`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Display)]
@@ -396,6 +454,7 @@ pub enum VectorMathNodeMode {
     Subtract,
     Multiply,
     Divide,
+    Modulo,
     Acos,
     Acosh,
     Asin,
@@ -434,11 +493,12 @@ pub enum VectorMathNodeMode {
 }
 
 impl VectorMathNodeMode {
-    pub const ALL: [VectorMathNodeMode; 39] = [
+    pub const ALL: [VectorMathNodeMode; 40] = [
         VectorMathNodeMode::Add,
         VectorMathNodeMode::Subtract,
         VectorMathNodeMode::Multiply,
         VectorMathNodeMode::Divide,
+        VectorMathNodeMode::Modulo,
         VectorMathNodeMode::Acos,
         VectorMathNodeMode::Acosh,
         VectorMathNodeMode::Asin,
@@ -480,12 +540,13 @@ impl VectorMathNodeMode {
 /// UI message emitted by [`VectorMathNode`].
 #[derive(Clone)]
 pub enum VectorMathNodeMessage {
+    DimensionChanged(VectorDimension),
     ModeChanged(VectorMathNodeMode),
     LiteralUpdate(ErasedGraphLiteralUpdateMessage),
 }
 
 impl GraphNode for VectorMathNode {
-    type State = VectorMathNodeMode;
+    type State = VectorMathNodeState;
     type Message = VectorMathNodeMessage;
 
     fn id(&self) -> &'static str {
@@ -493,7 +554,7 @@ impl GraphNode for VectorMathNode {
     }
 
     fn default_state(&self, _: GraphNodeDefaultStateContext<'_>) -> Self::State {
-        VectorMathNodeMode::Add
+        VectorMathNodeState::default()
     }
 
     fn header_hue_chroma(&self) -> (f32, f32) {
@@ -505,132 +566,120 @@ impl GraphNode for VectorMathNode {
         state: &Self::State,
         _: GraphNodeCreateSlotsContext<'_>,
     ) -> Vec<GraphDefaultInputSlot> {
-        let general = ComponentMetadata::new(F32Metadata::new(-10.0, 10.0).allow_beyond_range());
-        match state {
+        let dim = state.dimension;
+        let general = F32Metadata::new(-10.0, 10.0).allow_beyond_range();
+        match state.mode {
             VectorMathNodeMode::Add | VectorMathNodeMode::Max | VectorMathNodeMode::Min => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>("a".into(), Vec2::ZERO, general.clone()),
-                GraphDefaultInputSlot::new::<Vec2FType>("b".into(), Vec2::ZERO, general),
+                vector_input_slot(dim, "a", [0.0; 4], general.clone()),
+                vector_input_slot(dim, "b", [0.0; 4], general),
             ],
             VectorMathNodeMode::Subtract => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>(
-                    "minuend".into(),
-                    Vec2::ZERO,
-                    general.clone(),
-                ),
-                GraphDefaultInputSlot::new::<Vec2FType>("subtrahend".into(), Vec2::ZERO, general),
+                vector_input_slot(dim, "minuend", [0.0; 4], general.clone()),
+                vector_input_slot(dim, "subtrahend", [0.0; 4], general),
             ],
             VectorMathNodeMode::Multiply => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>("a".into(), Vec2::ONE, general.clone()),
-                GraphDefaultInputSlot::new::<Vec2FType>("b".into(), Vec2::ONE, general),
+                vector_input_slot(dim, "a", [1.0; 4], general.clone()),
+                vector_input_slot(dim, "b", [1.0; 4], general),
             ],
-            VectorMathNodeMode::Divide => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>(
-                    "dividend".into(),
-                    Vec2::ZERO,
-                    general.clone(),
-                ),
-                GraphDefaultInputSlot::new::<Vec2FType>("divisor".into(), Vec2::ONE, general),
+            VectorMathNodeMode::Divide | VectorMathNodeMode::Modulo => vec![
+                vector_input_slot(dim, "dividend", [0.0; 4], general.clone()),
+                vector_input_slot(dim, "divisor", [1.0; 4], general),
             ],
             VectorMathNodeMode::Pow => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>(
-                    "base".into(),
-                    Vec2::ONE,
-                    ComponentMetadata::new(F32Metadata::new(0.0, 10.0).allow_beyond_range()),
+                vector_input_slot(
+                    dim,
+                    "base",
+                    [1.0; 4],
+                    F32Metadata::new(0.0, 10.0).allow_beyond_range(),
                 ),
-                GraphDefaultInputSlot::new::<Vec2FType>("exponent".into(), Vec2::ONE, general),
+                vector_input_slot(dim, "exponent", [1.0; 4], general),
             ],
             VectorMathNodeMode::Distance | VectorMathNodeMode::Dot => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>("a".into(), Vec2::ZERO, general.clone()),
-                GraphDefaultInputSlot::new::<Vec2FType>("b".into(), Vec2::ZERO, general),
+                vector_input_slot(dim, "a", [0.0; 4], general.clone()),
+                vector_input_slot(dim, "b", [0.0; 4], general),
             ],
             VectorMathNodeMode::Reflect => {
-                let unit = ComponentMetadata::new(F32Metadata::new(-1.0, 1.0).allow_beyond_range());
+                let unit = F32Metadata::new(-1.0, 1.0).allow_beyond_range();
                 vec![
-                    GraphDefaultInputSlot::new::<Vec2FType>(
-                        "incident".into(),
-                        Vec2::X,
-                        unit.clone(),
-                    ),
-                    GraphDefaultInputSlot::new::<Vec2FType>("normal".into(), Vec2::Y, unit),
+                    vector_input_slot(dim, "incident", [1.0, 0.0, 0.0, 0.0], unit.clone()),
+                    vector_input_slot(dim, "normal", [0.0, 1.0, 0.0, 0.0], unit),
                 ]
             }
             VectorMathNodeMode::Mix => vec![
-                GraphDefaultInputSlot::new::<Vec2FType>("a".into(), Vec2::ZERO, general.clone()),
-                GraphDefaultInputSlot::new::<Vec2FType>("b".into(), Vec2::ONE, general),
-                GraphDefaultInputSlot::new::<Vec2FType>(
-                    "factor".into(),
-                    Vec2::splat(0.5),
-                    ComponentMetadata::new(F32Metadata::zero_to_one()),
-                ),
+                vector_input_slot(dim, "a", [0.0; 4], general.clone()),
+                vector_input_slot(dim, "b", [1.0; 4], general),
+                vector_input_slot(dim, "factor", [0.5; 4], F32Metadata::zero_to_one()),
             ],
             VectorMathNodeMode::Length => {
-                vec![GraphDefaultInputSlot::new::<Vec2FType>(
-                    "vector".into(),
-                    Vec2::ZERO,
-                    general,
-                )]
+                vec![vector_input_slot(dim, "vector", [0.0; 4], general)]
             }
             VectorMathNodeMode::Acos | VectorMathNodeMode::Asin => {
-                vec![GraphDefaultInputSlot::new::<Vec2FType>(
-                    "x".into(),
-                    Vec2::ZERO,
-                    ComponentMetadata::new(F32Metadata::new(-1.0, 1.0)),
+                vec![vector_input_slot(
+                    dim,
+                    "x",
+                    [0.0; 4],
+                    F32Metadata::new(-1.0, 1.0),
                 )]
             }
             VectorMathNodeMode::Atanh => {
-                vec![GraphDefaultInputSlot::new::<Vec2FType>(
-                    "x".into(),
-                    Vec2::ZERO,
-                    ComponentMetadata::new(F32Metadata::new(-0.999, 0.999)),
+                vec![vector_input_slot(
+                    dim,
+                    "x",
+                    [0.0; 4],
+                    F32Metadata::new(-0.999, 0.999),
                 )]
             }
             VectorMathNodeMode::Acosh => {
-                vec![GraphDefaultInputSlot::new::<Vec2FType>(
-                    "x".into(),
-                    Vec2::ONE,
-                    ComponentMetadata::new(F32Metadata::new(1.0, 10.0).allow_beyond_range()),
+                vec![vector_input_slot(
+                    dim,
+                    "x",
+                    [1.0; 4],
+                    F32Metadata::new(1.0, 10.0).allow_beyond_range(),
                 )]
             }
             VectorMathNodeMode::Ln | VectorMathNodeMode::Log2 | VectorMathNodeMode::InverseSqrt => {
-                vec![GraphDefaultInputSlot::new::<Vec2FType>(
-                    "x".into(),
-                    Vec2::ONE,
-                    ComponentMetadata::new(F32Metadata::new(0.001, 10.0).allow_beyond_range()),
+                vec![vector_input_slot(
+                    dim,
+                    "x",
+                    [1.0; 4],
+                    F32Metadata::new(0.001, 10.0).allow_beyond_range(),
                 )]
             }
             VectorMathNodeMode::Sqrt => {
-                vec![GraphDefaultInputSlot::new::<Vec2FType>(
-                    "x".into(),
-                    Vec2::ZERO,
-                    ComponentMetadata::new(F32Metadata::new(0.0, 10.0).allow_beyond_range()),
+                vec![vector_input_slot(
+                    dim,
+                    "x",
+                    [0.0; 4],
+                    F32Metadata::new(0.0, 10.0).allow_beyond_range(),
                 )]
             }
             VectorMathNodeMode::Sin
             | VectorMathNodeMode::Cos
             | VectorMathNodeMode::Tan
             | VectorMathNodeMode::Degrees => {
-                vec![GraphDefaultInputSlot::new::<Vec2FType>(
-                    "x".into(),
-                    Vec2::ZERO,
-                    ComponentMetadata::new(F32Metadata::new(-PI, PI).allow_beyond_range()),
+                vec![vector_input_slot(
+                    dim,
+                    "x",
+                    [0.0; 4],
+                    F32Metadata::new(-PI, PI).allow_beyond_range(),
                 )]
             }
             VectorMathNodeMode::Radians => {
-                vec![GraphDefaultInputSlot::new::<Vec2FType>(
-                    "x".into(),
-                    Vec2::ZERO,
-                    ComponentMetadata::new(
-                        F32Metadata::new(-180.0, 180.0)
-                            .step(1.0)
-                            .allow_beyond_range(),
-                    ),
+                vec![vector_input_slot(
+                    dim,
+                    "x",
+                    [0.0; 4],
+                    F32Metadata::new(-180.0, 180.0)
+                        .step(1.0)
+                        .allow_beyond_range(),
                 )]
             }
             VectorMathNodeMode::Saturate => {
-                vec![GraphDefaultInputSlot::new::<Vec2FType>(
-                    "x".into(),
-                    Vec2::ZERO,
-                    ComponentMetadata::new(F32Metadata::zero_to_one().allow_beyond_range()),
+                vec![vector_input_slot(
+                    dim,
+                    "x",
+                    [0.0; 4],
+                    F32Metadata::zero_to_one().allow_beyond_range(),
                 )]
             }
             VectorMathNodeMode::Asinh
@@ -646,11 +695,7 @@ impl GraphNode for VectorMathNode {
             | VectorMathNodeMode::Sinh
             | VectorMathNodeMode::Tanh
             | VectorMathNodeMode::Trunc => {
-                vec![GraphDefaultInputSlot::new::<Vec2FType>(
-                    "x".into(),
-                    Vec2::ZERO,
-                    general,
-                )]
+                vec![vector_input_slot(dim, "x", [0.0; 4], general)]
             }
         }
     }
@@ -660,11 +705,12 @@ impl GraphNode for VectorMathNode {
         state: &Self::State,
         _: GraphNodeCreateSlotsContext<'_>,
     ) -> Vec<GraphDefaultOutputSlot> {
-        match state {
+        match state.mode {
             VectorMathNodeMode::Add
             | VectorMathNodeMode::Subtract
             | VectorMathNodeMode::Multiply
             | VectorMathNodeMode::Divide
+            | VectorMathNodeMode::Modulo
             | VectorMathNodeMode::Acos
             | VectorMathNodeMode::Acosh
             | VectorMathNodeMode::Asin
@@ -697,7 +743,7 @@ impl GraphNode for VectorMathNode {
             | VectorMathNodeMode::Tan
             | VectorMathNodeMode::Tanh
             | VectorMathNodeMode::Trunc => {
-                vec![GraphDefaultOutputSlot::new::<Vec2FType>("result".into())]
+                vec![vector_output_slot(state.dimension, "result")]
             }
 
             VectorMathNodeMode::Dot | VectorMathNodeMode::Distance | VectorMathNodeMode::Length => {
@@ -711,19 +757,29 @@ impl GraphNode for VectorMathNode {
         state: &'a Self::State,
         ctx: GraphNodeViewContext<'a>,
     ) -> GraphElement<'a, Self::Message> {
-        ctx.view_all_slots_with_header(
+        let header = column![
             combo_box(
-                VectorMathNodeMode::ALL
-                    .to_vec()
+                VectorDimension::ALL
                     .into_iter()
                     .map(Translated)
                     .collect::<Vec<_>>(),
-                Some(Translated(*state)),
+                Some(Translated(state.dimension)),
+                |option| VectorMathNodeMessage::DimensionChanged(option.into_inner()),
+            )
+            .width(Length::Fill),
+            combo_box(
+                VectorMathNodeMode::ALL
+                    .into_iter()
+                    .map(Translated)
+                    .collect::<Vec<_>>(),
+                Some(Translated(state.mode)),
                 |option| VectorMathNodeMessage::ModeChanged(option.into_inner()),
             )
             .width(Length::Fill),
-            VectorMathNodeMessage::LiteralUpdate,
-        )
+        ]
+        .gap(4.0);
+
+        ctx.view_all_slots_with_header(header, VectorMathNodeMessage::LiteralUpdate)
     }
 
     fn update(
@@ -733,7 +789,8 @@ impl GraphNode for VectorMathNode {
         mut ctx: GraphNodeUpdateContext<'_>,
     ) {
         match message {
-            VectorMathNodeMessage::ModeChanged(mode) => *state = mode,
+            VectorMathNodeMessage::DimensionChanged(dimension) => state.dimension = dimension,
+            VectorMathNodeMessage::ModeChanged(mode) => state.mode = mode,
             VectorMathNodeMessage::LiteralUpdate(message) => ctx.update_literal(message),
         }
     }
@@ -748,7 +805,7 @@ impl GraphNode for VectorMathNode {
         let c = ctx.get_input(2);
         let output = ctx.get_output(0)?;
 
-        let expression = match state {
+        let expression = match state.mode {
             VectorMathNodeMode::Add => {
                 let b = b?;
                 quote_expression! { #a + #b }
@@ -764,6 +821,10 @@ impl GraphNode for VectorMathNode {
             VectorMathNodeMode::Divide => {
                 let b = b?;
                 quote_expression! { #a / #b }
+            }
+            VectorMathNodeMode::Modulo => {
+                let b = b?;
+                quote_expression! { #a % #b }
             }
             VectorMathNodeMode::Acos => quote_expression! { acos(#a) },
             VectorMathNodeMode::Acosh => quote_expression! { acosh(#a) },
