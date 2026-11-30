@@ -1,5 +1,8 @@
 use std::{
-    collections::{HashMap, HashSet, VecDeque, hash_map::Entry},
+    collections::{
+        HashMap, HashSet, VecDeque,
+        hash_map::{Entry, Values},
+    },
     sync::Arc,
 };
 
@@ -218,18 +221,36 @@ impl Graph {
         }
     }
 
+    /// Iterates over every node in this graph and all nested subgraphs.
     pub fn iter_nodes(&self) -> impl Iterator<Item = &GraphNodeData> {
-        self.nodes.values()
+        GraphNodesIter {
+            stack: vec![self.nodes.values()],
+        }
     }
 
-    pub fn iter_nodes_mut(&mut self) -> impl Iterator<Item = &mut GraphNodeData> {
-        self.nodes.values_mut()
+    /// Visits every node in this graph and all nested subgraphs mutably.
+    pub fn visit_nodes_mut(&mut self, mut f: impl FnMut(&mut GraphNodeData)) {
+        fn visit(graph: &mut Graph, f: &mut impl FnMut(&mut GraphNodeData)) {
+            for node in graph.nodes.values_mut() {
+                f(node);
+                for subgraph in node.data.subgraphs_mut() {
+                    visit(subgraph, f);
+                }
+            }
+        }
+
+        visit(self, &mut f);
     }
 
     pub fn reconcile_all_node_slots(&mut self) {
         let node_ids = self.nodes.keys().copied().collect::<Vec<_>>();
         for node_id in node_ids {
             self.reconcile_node_slots(node_id);
+            if let Some(node) = self.nodes.get_mut(&node_id) {
+                for subgraph in node.data.subgraphs_mut() {
+                    subgraph.reconcile_all_node_slots();
+                }
+            }
         }
         self.invalidate_cache();
     }
@@ -656,6 +677,27 @@ impl Graph {
 
     pub fn resources(&self) -> &GraphResources {
         &self.resources
+    }
+}
+
+struct GraphNodesIter<'a> {
+    stack: Vec<Values<'a, GraphNodeId, GraphNodeData>>,
+}
+
+impl<'a> Iterator for GraphNodesIter<'a> {
+    type Item = &'a GraphNodeData;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while let Some(iter) = self.stack.last_mut() {
+            if let Some(node) = iter.next() {
+                for subgraph in node.data.subgraphs().into_iter().rev() {
+                    self.stack.push(subgraph.nodes.values());
+                }
+                return Some(node);
+            }
+            self.stack.pop();
+        }
+        None
     }
 }
 

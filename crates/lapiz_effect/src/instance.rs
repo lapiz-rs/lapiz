@@ -196,18 +196,19 @@ impl EffectInstance {
         let mut passes_to_reconcile = HashMap::with_capacity(self.passes.len());
         for (pass_id, pass) in &mut self.passes {
             let mut needs_reconcile = false;
-            for node in pass.graph.iter_nodes_mut() {
+            let dispatch_strategy = pass.dispatch_strategy;
+            pass.graph.visit_nodes_mut(|node| {
                 if let Some(state) = node.data.state_mut::<DispatchIndexNode>()
-                    && state.cached_dispatch_strategy != pass.dispatch_strategy
+                    && state.cached_dispatch_strategy != dispatch_strategy
                 {
-                    state.cached_dispatch_strategy = pass.dispatch_strategy;
+                    state.cached_dispatch_strategy = dispatch_strategy;
                     needs_reconcile = true;
                 }
 
                 needs_reconcile |= node
                     .data
                     .on_available_pass_output_choices_changed(available_targets.clone());
-            }
+            });
             passes_to_reconcile.insert(*pass_id, needs_reconcile);
         }
 
@@ -257,11 +258,11 @@ impl EffectInstance {
         for (pass_id, pass) in &mut self.passes {
             let sources = available_sources[pass_id].clone();
             let mut needs_reconcile = passes_to_reconcile[pass_id];
-            for node in pass.graph.iter_nodes_mut() {
+            pass.graph.visit_nodes_mut(|node| {
                 needs_reconcile |= node
                     .data
                     .on_available_pass_input_choices_changed(sources.clone());
-            }
+            });
             if needs_reconcile {
                 pass.graph.reconcile_all_node_slots();
             }
