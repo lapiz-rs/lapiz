@@ -1,14 +1,13 @@
 use std::{
     collections::{HashMap, HashSet},
     convert::identity,
-    fmt, mem,
-    sync::Arc,
+    mem,
     time::Instant,
 };
 
 use iced_core::{
-    Background, Border, Color, Element, Event, Layout, Length, Point, Rectangle, Renderer as _,
-    Shell, Size, Transformation, Vector, Widget,
+    Border, Color, Element, Event, Layout, Length, Point, Rectangle, Renderer as _, Shell, Size,
+    Transformation, Vector, Widget,
     gradient::ColorStop,
     keyboard::{self, key},
     layout::{self, Limits, Node},
@@ -24,7 +23,6 @@ use iced_graphics::{
     geometry::{self, Frame, Renderer as _, Stroke},
     gradient::Linear,
 };
-use indexmap::IndexMap;
 use lapiz_color::model::{oklch::OkLch, rgb::Rgb};
 use lapiz_i18n::t;
 use lapiz_widgets::{
@@ -46,6 +44,7 @@ pub const NODE_WIDTH: f32 = 200.0;
 
 const SLOT_PIN_PRESS_RADIUS: f32 = 9.0;
 const EDGE_SNAP_RADIUS: f32 = 24.0;
+const DOUBLE_CLICK_THRESHOLD_SECS: f32 = 0.2;
 
 pub struct GraphEditor<'a, Message> {
     graph: &'a Graph,
@@ -166,6 +165,13 @@ impl GraphEditorState {
     }
 }
 
+/// A single step in a [`GraphEditorState`] breadcrumb path, identifying a parent node and subgraph index.
+#[derive(Debug, Clone)]
+pub struct GraphEditorPathComponent {
+    pub node_id: GraphNodeId,
+    pub subgraph_index: usize,
+}
+
 fn resolve_subgraph_mut<'a>(
     main: &'a mut Graph,
     path: &[GraphEditorPathComponent],
@@ -228,8 +234,7 @@ impl Graph {
             return;
         };
 
-        let message = message.message;
-        match message {
+        match message.message {
             GraphEditorGraphMessage::NodeCreateRequest(position, name, node_id) => {
                 let node = target.resources.node_registry.get(name).unwrap();
                 target.insert_boxed_node(node_id, position, node);
@@ -254,185 +259,22 @@ impl Graph {
 /// background grid. It handles node dragging, marquee selection, edge wiring, auto-layout formatting,
 /// and the right-click / `Shift+A` node creation context menu.
 pub struct GraphEditorView<'a> {
-    source_graph: &'a Graph,
-    graph: DrawableGraph<'a>,
-    node_creation_menu_items: Vec<NodeCreationMenuItem>,
-    node_creation_menu_class: <GraphTheme as menu::Catalog>::Class<'a>,
-    snapshot: Option<GraphEditorSnapshot>,
-    subgraphs: HashMap<GraphNodeId, Vec<&'a Graph>>,
+    graph: &'a Graph,
+    nodes: Vec<NodeView<'a>>,
+    loop_nodes: HashSet<GraphNodeId>,
+    node_types: Vec<&'static str>,
+    menu_class: <GraphTheme as menu::Catalog>::Class<'a>,
 }
 
-impl<'a> GraphEditorView<'a> {
-    pub fn new(graph: &'a Graph) -> Self {
-        Self {
-            source_graph: graph,
-            graph: DrawableGraph::new(graph),
-            node_creation_menu_items: graph
-                .resources
-                .node_registry
-                .all()
-                .keys()
-                .map(|title| NodeCreationMenuItem { node_title: title })
-                .collect(),
-            node_creation_menu_class: <GraphTheme as menu::Catalog>::default(),
-            snapshot: None,
-            subgraphs: graph
-                .nodes
-                .iter()
-                .filter_map(|(node_id, node)| {
-                    let subgraphs = node.data.subgraphs();
-                    if subgraphs.is_empty() {
-                        None
-                    } else {
-                        Some((*node_id, subgraphs))
-                    }
-                })
-                .collect(),
-        }
-    }
-
-    pub fn recover(mut self, snapshot: GraphEditorSnapshot) -> Self {
-        self.snapshot = Some(snapshot);
-        self
-    }
-
-    fn find_snap_slot(
-        &self,
-        state: &State,
-        source: GraphSlotId,
-        cursor: Point,
-    ) -> Option<(GraphSlotId, Point)> {
-        find_nearest_connectable_slot(
-            state.slot_pins.all().map(|(id, pos)| (*id, *pos)),
-            source,
-            cursor,
-            edge_snap_radius(state.view_scale),
-            |from, to| self.source_graph.can_connect_slots(from, to),
-        )
-    }
+struct NodeView<'a> {
+    id: GraphNodeId,
+    position: Point,
+    widget: GraphElement<'a, GraphEditorEvent>,
 }
 
-/// A single step in a [`GraphEditorState`] breadcrumb path, identifying a parent node and subgraph index.
-#[derive(Debug, Clone)]
-pub struct GraphEditorPathComponent {
-    pub node_id: GraphNodeId,
-    pub subgraph_index: usize,
-}
-
-/// An entry in the node creation popup menu representing a registered node type.
-#[derive(Clone)]
-pub struct NodeCreationMenuItem {
-    pub node_title: &'static str,
-}
-
-impl fmt::Display for NodeCreationMenuItem {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&t!(self.node_title))
-    }
-}
-
-/// Visual styling parameters for rendering a node box in the graph editor.
-pub struct GraphNodeStyle {
-    pub background: Background,
-    pub padding: f32,
-    pub line_height: f32,
-    pub line_spacing: f32,
-}
-
-/// Precomputed renderable representation of a [`Graph`] for a single frame of [`GraphEditorView`].
-pub struct DrawableGraph<'a> {
-    pub nodes: IndexMap<GraphNodeId, DrawableNode<'a>>,
-    pub slots: HashMap<GraphSlotId, SlotData>,
-    pub edges: HashMap<GraphInputSlotId, DrawableEdge>,
-    pub vert_in_loop: HashSet<GraphNodeId>,
-}
-
-impl<'a> DrawableGraph<'a> {
-    pub fn new(graph: &'a Graph) -> Self {
-        let mut nodes = IndexMap::with_capacity(graph.nodes.len());
-        let mut node_indices = HashMap::with_capacity(graph.nodes.len());
-        for (index, (id, node)) in graph.nodes.iter().enumerate() {
-            nodes.insert(
-                *id,
-                DrawableNode::new(*id, node, &graph.slots, graph.resources()),
-            );
-            node_indices.insert(*id, index);
-        }
-
-        let edges = graph
-            .slots
-            .inputs
-            .iter()
-            .filter_map(|(to, to_slot)| {
-                let from = graph.slots.inputs.get(to)?.connected?;
-                let from_slot = graph.slots.outputs.get(&from)?;
-
-                let (from_hue, from_chroma) = from_slot.data_ty.hue_chroma();
-                let (to_hue, to_chroma) = to_slot.data.ty().hue_chroma();
-
-                Some((
-                    *to,
-                    DrawableEdge {
-                        from,
-                        from_hue,
-                        from_chroma,
-                        to_hue,
-                        to_chroma,
-                    },
-                ))
-            })
-            .collect();
-
-        let slots = graph
-            .slots
-            .inputs
-            .iter()
-            .map(|(id, slot)| {
-                let (hue, chroma) = slot.data.ty().hue_chroma();
-                ((*id).into(), SlotData { hue, chroma })
-            })
-            .chain(graph.slots.outputs.iter().map(|(id, slot)| {
-                let (hue, chroma) = slot.data_ty.hue_chroma();
-                ((*id).into(), SlotData { hue, chroma })
-            }))
-            .collect();
-
-        Self {
-            nodes,
-            edges,
-            slots,
-            vert_in_loop: graph.find_loops().into_iter().flatten().collect(),
-        }
-    }
-}
-
-/// Color metadata (OKLCH hue and chroma) associated with a slot pin in a [`DrawableGraph`].
-pub struct SlotData {
-    pub hue: f32,
-    pub chroma: f32,
-}
-
-/// Visual endpoint and color data for a connected edge in a [`DrawableGraph`].
-pub struct DrawableEdge {
-    from: GraphOutputSlotId,
-    from_hue: f32,
-    from_chroma: f32,
-    to_hue: f32,
-    to_chroma: f32,
-}
-
-/// A positioned node widget and its slot IDs prepared for rendering inside a [`DrawableGraph`].
-pub struct DrawableNode<'a> {
-    pub node_id: GraphNodeId,
-    pub position: Point,
-    pub widget: Element<'a, GraphEditorEvent, GraphTheme, GraphRenderer>,
-    pub input_slots: Arc<[GraphInputSlotId]>,
-    pub output_slots: Arc<[GraphOutputSlotId]>,
-}
-
-impl<'a> DrawableNode<'a> {
-    pub fn new(
-        node_id: GraphNodeId,
+impl<'a> NodeView<'a> {
+    fn new(
+        id: GraphNodeId,
         node: &'a GraphNodeData,
         slots: &'a GraphSlots,
         resources: &'a GraphResources,
@@ -440,11 +282,9 @@ impl<'a> DrawableNode<'a> {
         let (header_hue, header_chroma) = node.data.header_hue_chroma();
         let header = container(
             row![
-                container(space().width(3).height(10)).style(move |theme| {
-                    container::Style {
-                        background: Some(themed_color(theme, header_hue, header_chroma).into()),
-                        ..Default::default()
-                    }
+                container(space().width(3).height(10)).style(move |theme| container::Style {
+                    background: Some(themed_color(theme, header_hue, header_chroma).into()),
+                    ..Default::default()
                 }),
                 label(t!(node.data.id())).size(12).strong(),
                 space().width(Length::Fill),
@@ -467,34 +307,606 @@ impl<'a> DrawableNode<'a> {
         let widget = container(
             column![
                 header,
-                node.view(node_id, slots, resources)
+                node.view(id, slots, resources)
                     .map(|m| GraphEditorEvent::Graph(GraphEditorGraphMessage::NodeUpdate(m))),
             ]
             .width(NODE_WIDTH),
         )
-        .style(|t| container::Style {
-            background: Some(t.palette().background.weaker.color.into()),
+        .style(|theme| container::Style {
+            background: Some(theme.palette().background.weaker.color.into()),
             ..Default::default()
         });
 
         Self {
-            node_id,
+            id,
             position: node.position,
             widget: Element::new(widget),
-            input_slots: node.inputs.clone(),
-            output_slots: node.outputs.clone(),
         }
     }
 }
 
-impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView<'a> {
+impl<'a> GraphEditorView<'a> {
+    pub fn new(graph: &'a Graph) -> Self {
+        let nodes = graph
+            .nodes
+            .iter()
+            .map(|(id, node)| NodeView::new(*id, node, &graph.slots, graph.resources()))
+            .collect();
+
+        Self {
+            graph,
+            nodes,
+            loop_nodes: graph.find_loops().into_iter().flatten().collect(),
+            node_types: graph
+                .resources
+                .node_registry
+                .all()
+                .keys()
+                .copied()
+                .collect(),
+            menu_class: <GraphTheme as menu::Catalog>::default(),
+        }
+    }
+
+    fn slot_hue_chroma(&self, slot_id: GraphSlotId) -> Option<(f32, f32)> {
+        match slot_id {
+            GraphSlotId::Input(id) => self
+                .graph
+                .slots
+                .get_input(&id)
+                .map(|slot| slot.data.ty().hue_chroma()),
+            GraphSlotId::Output(id) => self
+                .graph
+                .slots
+                .get_output(&id)
+                .map(|slot| slot.data_ty.hue_chroma()),
+        }
+    }
+
+    fn find_snap_slot(
+        &self,
+        state: &State,
+        source: GraphSlotId,
+        cursor: Point,
+    ) -> Option<(GraphSlotId, Point)> {
+        // Keep a consistent screen-space snap feel while never shrinking below the pin size at high zoom.
+        let snap_radius = (EDGE_SNAP_RADIUS / state.view_scale).max(SLOT_PIN_PRESS_RADIUS);
+
+        state
+            .slot_pins
+            .all()
+            .filter_map(|(&slot_id, &slot_pos)| {
+                let compatible = match (source, slot_id) {
+                    (GraphSlotId::Output(from), GraphSlotId::Input(to))
+                    | (GraphSlotId::Input(to), GraphSlotId::Output(from)) => {
+                        self.graph.can_connect_slots(from, to)
+                    }
+                    _ => false,
+                };
+                if !compatible {
+                    return None;
+                }
+
+                let distance = slot_pos.distance(cursor);
+                (distance <= snap_radius).then_some((slot_id, slot_pos, distance))
+            })
+            .min_by(|(_, _, a), (_, _, b)| a.total_cmp(b))
+            .map(|(slot_id, slot_pos, _)| (slot_id, slot_pos))
+    }
+
+    fn apply_marquee_selection(
+        &self,
+        state: &mut State,
+        layout: Layout<'_>,
+        origin: Point,
+        cursor: Point,
+        originally_selected: &HashSet<GraphNodeId>,
+        mode: MarqueeMode,
+    ) {
+        let selection_rect = rect_from_points(origin, cursor);
+        state.selected_nodes = match mode {
+            MarqueeMode::Replace => HashSet::new(),
+            MarqueeMode::Add => originally_selected.clone(),
+        };
+
+        for (node, node_layout) in self.nodes.iter().zip(layout.children()) {
+            if selection_rect.intersects(&node_layout.bounds()) {
+                state.selected_nodes.insert(node.id);
+            }
+        }
+    }
+
+    fn handle_primary_press(
+        &self,
+        state: &mut State,
+        layout: Layout<'_>,
+        cursor: Cursor,
+        graph_cursor: Cursor,
+        shell: &mut Shell<'_, GraphEditorEvent>,
+    ) {
+        if cursor.position_over(layout.bounds()).is_none() {
+            return;
+        }
+        let Some(cursor) = graph_cursor.position() else {
+            return;
+        };
+
+        let pin_radius = SLOT_PIN_PRESS_RADIUS / state.view_scale;
+        for (&slot_id, &slot_pos) in state.slot_pins.all() {
+            if slot_pos.distance(cursor) > pin_radius {
+                continue;
+            }
+
+            let resolved_source = match slot_id {
+                GraphSlotId::Input(id) => {
+                    shell.publish(GraphEditorEvent::Graph(
+                        GraphEditorGraphMessage::EdgeRemoveRequest(id),
+                    ));
+                    self.graph
+                        .slots
+                        .get_input(&id)
+                        .and_then(|slot| slot.connected)
+                        .map_or(GraphSlotId::Input(id), GraphSlotId::Output)
+                }
+                GraphSlotId::Output(id) => GraphSlotId::Output(id),
+            };
+            if self.slot_hue_chroma(resolved_source).is_none() {
+                continue;
+            }
+
+            state.interaction = InteractionState::EdgeConnecting(resolved_source);
+            shell.capture_event();
+            return;
+        }
+
+        for (node, node_layout) in self.nodes.iter().zip(layout.children()) {
+            if !node_layout.bounds().contains(cursor) {
+                continue;
+            }
+
+            let is_double_click = state
+                .last_click_on_node
+                .is_some_and(|t| t.elapsed().as_secs_f32() < DOUBLE_CLICK_THRESHOLD_SECS);
+            if is_double_click
+                && self
+                    .graph
+                    .get_node(&node.id)
+                    .is_some_and(|data| !data.data.subgraphs().is_empty())
+            {
+                shell.publish(GraphEditorEvent::Editor(
+                    GraphEditorEditorMessage::EnterSubgraph(
+                        GraphEditorPathComponent {
+                            node_id: node.id,
+                            subgraph_index: 0,
+                        },
+                        GraphEditorSnapshot {
+                            translation: state.view_translation,
+                            selected_nodes: state.selected_nodes.iter().copied().collect(),
+                        },
+                    ),
+                ));
+                return;
+            }
+            state.last_click_on_node = Some(Instant::now());
+
+            if state.keyboard_modifiers.control() {
+                if !state.selected_nodes.remove(&node.id) {
+                    state.selected_nodes.insert(node.id);
+                }
+            } else if !state.selected_nodes.contains(&node.id) {
+                state.selected_nodes.clear();
+                state.selected_nodes.insert(node.id);
+            }
+
+            state.interaction = InteractionState::NodeDragging {
+                cursor_origin: cursor,
+                node_origin: state
+                    .selected_nodes
+                    .iter()
+                    .filter_map(|id| self.graph.get_node(id).map(|data| (*id, data.position)))
+                    .collect(),
+                skip_next_release: false,
+            };
+            shell.request_redraw();
+            shell.capture_event();
+            return;
+        }
+
+        let mode = if state.keyboard_modifiers.shift() {
+            MarqueeMode::Add
+        } else {
+            state.selected_nodes.clear();
+            MarqueeMode::Replace
+        };
+        state.interaction = InteractionState::SelectionDragging {
+            cursor_origin: cursor,
+            originally_selected: state.selected_nodes.clone(),
+            mode,
+        };
+        shell.capture_event();
+    }
+
+    fn handle_primary_release(
+        &self,
+        state: &mut State,
+        layout: Layout<'_>,
+        graph_cursor: Cursor,
+        shell: &mut Shell<'_, GraphEditorEvent>,
+    ) {
+        match mem::take(&mut state.interaction) {
+            InteractionState::NodeDragging {
+                cursor_origin,
+                node_origin,
+                skip_next_release,
+            } => {
+                if skip_next_release {
+                    state.interaction = InteractionState::NodeDragging {
+                        cursor_origin,
+                        node_origin,
+                        skip_next_release: false,
+                    };
+                }
+                shell.capture_event();
+            }
+            InteractionState::EdgeConnecting(resolved_source) => {
+                if let Some(cursor) = graph_cursor.position()
+                    && let Some((end, _)) = self.find_snap_slot(state, resolved_source, cursor)
+                {
+                    match (resolved_source, end) {
+                        (GraphSlotId::Input(to), GraphSlotId::Output(from))
+                        | (GraphSlotId::Output(from), GraphSlotId::Input(to)) => {
+                            shell.publish(GraphEditorEvent::Graph(
+                                GraphEditorGraphMessage::EdgeCreateRequest(from, to),
+                            ));
+                        }
+                        _ => {}
+                    }
+                }
+                shell.capture_event();
+                shell.request_redraw();
+            }
+            InteractionState::SelectionDragging {
+                cursor_origin,
+                originally_selected,
+                mode,
+            } => {
+                let Some(cursor) = graph_cursor.position() else {
+                    return;
+                };
+                self.apply_marquee_selection(
+                    state,
+                    layout,
+                    cursor_origin,
+                    cursor,
+                    &originally_selected,
+                    mode,
+                );
+                shell.request_redraw();
+                shell.capture_event();
+            }
+            interaction => state.interaction = interaction,
+        }
+    }
+
+    fn handle_pointer_moved(
+        &self,
+        state: &mut State,
+        layout: Layout<'_>,
+        cursor: Cursor,
+        graph_cursor: Cursor,
+        shell: &mut Shell<'_, GraphEditorEvent>,
+    ) {
+        match &state.interaction {
+            InteractionState::Idle => {}
+            InteractionState::EdgeConnecting(_) => {
+                shell.request_redraw();
+                shell.capture_event();
+            }
+            InteractionState::NodeDragging {
+                cursor_origin,
+                node_origin,
+                ..
+            } => {
+                let Some(cursor) = graph_cursor.position() else {
+                    return;
+                };
+                let delta = cursor - *cursor_origin;
+                for &selected in &state.selected_nodes {
+                    if let Some(&origin) = node_origin.get(&selected) {
+                        shell.publish(GraphEditorEvent::Graph(
+                            GraphEditorGraphMessage::NodeMoveRequest(origin + delta, selected),
+                        ));
+                    }
+                }
+                shell.capture_event();
+            }
+            InteractionState::SelectionDragging {
+                cursor_origin,
+                originally_selected,
+                mode,
+            } => {
+                let Some(cursor) = graph_cursor.position() else {
+                    return;
+                };
+                let origin = *cursor_origin;
+                let originally_selected = originally_selected.clone();
+                let mode = *mode;
+                self.apply_marquee_selection(
+                    state,
+                    layout,
+                    origin,
+                    cursor,
+                    &originally_selected,
+                    mode,
+                );
+                shell.request_redraw();
+                shell.capture_event();
+            }
+            InteractionState::ViewDragging {
+                cursor_origin,
+                translation_origin,
+            } => {
+                let Some(cursor) = cursor.position() else {
+                    return;
+                };
+                state.view_translation = *translation_origin + (cursor - *cursor_origin);
+                shell.capture_event();
+                shell.request_redraw();
+            }
+        }
+    }
+
+    fn handle_wheel_scrolled(
+        &self,
+        state: &mut State,
+        layout: Layout<'_>,
+        cursor: Cursor,
+        graph_cursor: Cursor,
+        delta: mouse::ScrollDelta,
+        shell: &mut Shell<'_, GraphEditorEvent>,
+    ) {
+        let Some(cursor) = cursor.position_over(layout.bounds()) else {
+            return;
+        };
+        let Some(graph_cursor) = graph_cursor.position() else {
+            return;
+        };
+
+        let lines = match delta {
+            mouse::ScrollDelta::Lines { y, .. } => y,
+            mouse::ScrollDelta::Pixels { y, .. } => y / 30.0,
+        };
+        let new_scale = (state.view_scale * 1.1_f32.powf(lines)).clamp(0.1, 10.0);
+        let origin = layout.position();
+
+        state.view_scale = new_scale;
+        state.view_translation = (cursor - origin) - (graph_cursor - origin) * new_scale;
+        shell.capture_event();
+        shell.request_redraw();
+    }
+
+    fn handle_key_pressed(
+        &self,
+        state: &mut State,
+        physical_key: key::Physical,
+        modifiers: keyboard::Modifiers,
+        repeat: bool,
+        cursor: Cursor,
+        shell: &mut Shell<'_, GraphEditorEvent>,
+    ) {
+        if repeat {
+            return;
+        }
+        let key::Physical::Code(code) = physical_key else {
+            return;
+        };
+
+        match code {
+            key::Code::Delete => {
+                for node_id in state.selected_nodes.drain() {
+                    shell.publish(GraphEditorEvent::Graph(
+                        GraphEditorGraphMessage::NodeDeleteRequest(node_id),
+                    ));
+                }
+            }
+            key::Code::KeyA if modifiers.shift() => {
+                state.node_creation_menu.position = cursor.position();
+            }
+            key::Code::KeyF if modifiers.shift() && modifiers.alt() => {
+                shell.publish(GraphEditorEvent::Graph(GraphEditorGraphMessage::Format(
+                    state.node_bounds.clone(),
+                    state.selected_nodes.clone(),
+                )));
+            }
+            _ => return,
+        }
+        shell.capture_event();
+        shell.request_redraw();
+    }
+
+    fn draw_edges(&self, state: &State, theme: &GraphTheme, frame: &mut Frame<GraphRenderer>) {
+        for (to, to_slot) in &self.graph.slots.inputs {
+            let Some(from) = to_slot.connected else {
+                continue;
+            };
+            let Some(from_slot) = self.graph.slots.get_output(&from) else {
+                continue;
+            };
+            let (Some(&from_pos), Some(&to_pos)) = (
+                state.slot_pins.get_output(&from),
+                state.slot_pins.get_input(to),
+            ) else {
+                continue;
+            };
+
+            let (from_hue, from_chroma) = from_slot.data_ty.hue_chroma();
+            let (to_hue, to_chroma) = to_slot.data.ty().hue_chroma();
+            let from_color = themed_color(theme, from_hue, from_chroma);
+            let to_color = themed_color(theme, to_hue, to_chroma);
+
+            stroke_edge_curve(frame, from_pos, to_pos, from_color, to_color);
+
+            let mid_x = (from_pos.x + to_pos.x) / 2.0;
+            let mid_y = (from_pos.y + to_pos.y) / 2.0;
+            if from_color == to_color {
+                frame.fill_rectangle(
+                    Point::new(mid_x - 2.5, mid_y - 2.5),
+                    Size::new(5.0, 5.0),
+                    from_color,
+                );
+            } else {
+                frame.fill_rectangle(
+                    Point::new(mid_x - 2.5, mid_y - 2.5),
+                    Size::new(2.5, 5.0),
+                    from_color,
+                );
+                frame.fill_rectangle(
+                    Point::new(mid_x, mid_y - 2.5),
+                    Size::new(2.5, 5.0),
+                    to_color,
+                );
+            }
+        }
+    }
+
+    fn draw_nodes(
+        &self,
+        tree: &Tree,
+        renderer: &mut GraphRenderer,
+        theme: &GraphTheme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        graph_cursor: Cursor,
+        graph_viewport: Rectangle,
+    ) {
+        let state = tree.state.downcast_ref::<State>();
+        for ((node, node_tree), node_layout) in self
+            .nodes
+            .iter()
+            .zip(&tree.children)
+            .zip(layout.children())
+            .filter(|(_, node_layout)| node_layout.bounds().intersects(&graph_viewport))
+        {
+            let bounds = node_layout.bounds();
+            let selected = state.selected_nodes.contains(&node.id);
+            let shadow_offset = if selected { 4.0 } else { 3.0 };
+            let shadow_alpha = if selected { 0.28 } else { 0.2 };
+
+            renderer.fill_quad(
+                Quad {
+                    bounds: Rectangle::new(
+                        Point::new(bounds.x + shadow_offset, bounds.y + shadow_offset),
+                        bounds.size(),
+                    ),
+                    ..Default::default()
+                },
+                Color::BLACK.scale_alpha(shadow_alpha),
+            );
+
+            if selected {
+                renderer.fill_quad(
+                    Quad {
+                        bounds: bounds.expand(2.0),
+                        border: Border::default()
+                            .width(2.0)
+                            .color(theme.palette().primary.base.color),
+                        ..Default::default()
+                    },
+                    Color::TRANSPARENT,
+                );
+            }
+
+            node.widget.as_widget().draw(
+                node_tree,
+                renderer,
+                theme,
+                style,
+                node_layout,
+                graph_cursor,
+                &graph_viewport,
+            );
+
+            if self.loop_nodes.contains(&node.id) {
+                renderer.fill_quad(
+                    Quad {
+                        bounds,
+                        ..Default::default()
+                    },
+                    Color::from_rgb8(255, 0, 0).scale_alpha(0.3),
+                );
+            }
+        }
+    }
+
+    fn draw_connecting_edge(
+        &self,
+        state: &State,
+        resolved_source: GraphSlotId,
+        cursor_pos: Point,
+        theme: &GraphTheme,
+        frame: &mut Frame<GraphRenderer>,
+    ) -> bool {
+        let Some(&start_pos) = state.slot_pins.get(&resolved_source) else {
+            return false;
+        };
+        let Some((hue, chroma)) = self.slot_hue_chroma(resolved_source) else {
+            return false;
+        };
+
+        let snapped = self.find_snap_slot(state, resolved_source, cursor_pos);
+        let end_pos = snapped.map_or(cursor_pos, |(_, pos)| pos);
+        let source_color = themed_color(theme, hue, chroma);
+        let snapped_color = snapped.and_then(|(id, _)| {
+            self.slot_hue_chroma(id)
+                .map(|(h, c)| themed_color(theme, h, c))
+        });
+
+        let (from_pos, to_pos, from_color, to_color) = match resolved_source {
+            GraphSlotId::Output(_) => (
+                start_pos,
+                end_pos,
+                source_color,
+                snapped_color.unwrap_or(source_color),
+            ),
+            GraphSlotId::Input(_) => (
+                end_pos,
+                start_pos,
+                snapped_color.unwrap_or(source_color),
+                source_color,
+            ),
+        };
+
+        stroke_edge_curve(frame, from_pos, to_pos, from_color, to_color);
+
+        if let Some((_, snapped_pos)) = snapped {
+            let highlight_size = 13.0;
+            frame.stroke(
+                &geometry::Path::rectangle(
+                    Point::new(
+                        snapped_pos.x - highlight_size / 2.0,
+                        snapped_pos.y - highlight_size / 2.0,
+                    ),
+                    Size::new(highlight_size, highlight_size),
+                ),
+                Stroke {
+                    style: snapped_color.unwrap_or(source_color).into(),
+                    width: 2.0,
+                    ..Default::default()
+                },
+            );
+        }
+
+        true
+    }
+}
+
+impl Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView<'_> {
     fn diff(&mut self, tree: &mut Tree) {
         tree.diff_children(
             &mut self
-                .graph
                 .nodes
                 .iter_mut()
-                .map(|(_, n)| &mut n.widget)
+                .map(|node| &mut node.widget)
                 .collect::<Vec<_>>(),
         );
     }
@@ -521,20 +933,20 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
         state.node_bounds.clear();
 
         let children = self
-            .graph
             .nodes
-            .values_mut()
+            .iter_mut()
             .zip(&mut tree.children)
-            .map(|(node, tree)| {
-                let layout = node
+            .map(|(node, child_tree)| {
+                let node_layout = node
                     .widget
                     .as_widget_mut()
-                    .layout(tree, renderer, &Limits::NONE)
+                    .layout(child_tree, renderer, &Limits::NONE)
                     .translate(Vector::new(node.position.x, node.position.y));
-                state.node_bounds.insert(node.node_id, layout.bounds());
-                layout
+                state.node_bounds.insert(node.id, node_layout.bounds());
+                node_layout
             })
             .collect();
+
         Node::with_children(
             limits.resolve(Length::Fill, Length::Fill, Size::ZERO),
             children,
@@ -550,17 +962,16 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
     ) {
         operation.container(None, layout.bounds());
         operation.traverse(&mut |operation| {
-            self.graph
+            for ((node, child_tree), node_layout) in self
                 .nodes
-                .values_mut()
+                .iter_mut()
                 .zip(&mut tree.children)
                 .zip(layout.children())
-                .for_each(|((child, state), layout)| {
-                    child
-                        .widget
-                        .as_widget_mut()
-                        .operate(state, layout, renderer, operation);
-                });
+            {
+                node.widget
+                    .as_widget_mut()
+                    .operate(child_tree, node_layout, renderer, operation);
+            }
         });
     }
 
@@ -569,17 +980,19 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
         tree: &mut Tree,
         event: &Event,
         layout: Layout<'_>,
-        cursor: mouse::Cursor,
+        cursor: Cursor,
         renderer: &GraphRenderer,
         shell: &mut Shell<'_, GraphEditorEvent>,
         viewport: &Rectangle,
     ) {
         let state = tree.state.downcast_mut::<State>();
+
         if matches!(event, Event::Window(window::Event::Unfocused)) {
             state.interaction = InteractionState::Idle;
             state.keyboard_modifiers = keyboard::Modifiers::default();
             shell.request_redraw();
         }
+
         let owns_pointer = !matches!(state.interaction, InteractionState::Idle)
             && matches!(event, Event::Pointer(_));
         let cursor = if owns_pointer {
@@ -587,35 +1000,35 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
                 Event::Pointer(
                     pointer::Event::PointerMoved { position, .. }
                     | pointer::Event::PointerReleased { position, .. },
-                ) => mouse::Cursor::Available(*position),
+                ) => Cursor::Available(*position),
                 _ => cursor.land(),
             }
         } else {
             cursor
         };
-        let view_transformation = state.view_transformation(layout.bounds());
-        let inverse_view_transformation = view_transformation.inverse();
-        let graph_cursor = cursor * inverse_view_transformation;
-        let graph_viewport = *viewport * inverse_view_transformation;
+
+        let inverse = state.view_transformation(layout.bounds()).inverse();
+        let graph_cursor = cursor * inverse;
+        let graph_viewport = *viewport * inverse;
 
         if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
             state.keyboard_modifiers = *modifiers;
         }
+
         state.slot_pins.clear();
         let mut messages = Bus::new();
         let mut children_shell = shell.local(&mut messages);
-        for ((child, tree), layout) in self
-            .graph
+        for ((node, child_tree), node_layout) in self
             .nodes
-            .values_mut()
+            .iter_mut()
             .zip(&mut tree.children)
             .zip(layout.children())
         {
             if !owns_pointer {
-                child.widget.as_widget_mut().update(
-                    tree,
+                node.widget.as_widget_mut().update(
+                    child_tree,
                     event,
-                    layout,
+                    node_layout,
                     graph_cursor,
                     renderer,
                     &mut children_shell,
@@ -623,20 +1036,21 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
                 );
             }
 
-            child
-                .widget
-                .as_widget_mut()
-                .operate(tree, layout, renderer, &mut state.slot_pins);
+            node.widget.as_widget_mut().operate(
+                child_tree,
+                node_layout,
+                renderer,
+                &mut state.slot_pins,
+            );
         }
-        shell.merge(children_shell, |m| m);
+        shell.merge(children_shell, identity);
 
         if shell.is_event_captured() && !owns_pointer {
             return;
         }
 
-        let slot_pin_press_radius = SLOT_PIN_PRESS_RADIUS / state.view_scale;
         match event {
-            Event::Pointer(event) if event.is_secondary_press() => {
+            Event::Pointer(pointer_event) if pointer_event.is_secondary_press() => {
                 let Some(cursor) = cursor.position_over(layout.bounds()) else {
                     return;
                 };
@@ -651,7 +1065,6 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
                 let Some(cursor) = cursor.position_over(layout.bounds()) else {
                     return;
                 };
-
                 state.interaction = InteractionState::ViewDragging {
                     cursor_origin: cursor,
                     translation_origin: state.view_translation,
@@ -667,262 +1080,19 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
                     shell.capture_event();
                 }
             }
-            Event::Pointer(event) if event.is_primary_press() => {
-                if cursor.position_over(layout.bounds()).is_none() {
-                    return;
-                }
-                let Some(cursor) = graph_cursor.position() else {
-                    return;
-                };
-
-                for (slot_id, slot_pos) in state.slot_pins.all() {
-                    let d = slot_pos.distance(cursor);
-                    if d > slot_pin_press_radius {
-                        continue;
-                    }
-
-                    let resolved_source = match slot_id {
-                        GraphSlotId::Input(id) => {
-                            shell.publish(GraphEditorEvent::Graph(
-                                GraphEditorGraphMessage::EdgeRemoveRequest(*id),
-                            ));
-
-                            self.graph
-                                .edges
-                                .get(id)
-                                .map(|e| GraphSlotId::Output(e.from))
-                                .unwrap_or(GraphSlotId::Input(*id))
-                        }
-                        GraphSlotId::Output(id) => GraphSlotId::Output(*id),
-                    };
-                    let Some(slot_data) = self.graph.slots.get(&resolved_source) else {
-                        continue;
-                    };
-
-                    state.interaction = InteractionState::EdgeConnecting {
-                        resolved_source,
-                        hue: slot_data.hue,
-                        chroma: slot_data.chroma,
-                    };
-                    shell.capture_event();
-                    return;
-                }
-
-                for (node_index, node_layout) in layout.children().enumerate() {
-                    if !node_layout.bounds().contains(cursor) {
-                        continue;
-                    }
-
-                    let node_id = self.graph.nodes[node_index].node_id;
-                    if let Some(last_click_on_node) = &state.last_click_on_node
-                        && last_click_on_node.elapsed().as_secs_f32() < 0.2
-                        && let Some(_) = self.subgraphs.get(&node_id)
-                    {
-                        shell.publish(GraphEditorEvent::Editor(
-                            GraphEditorEditorMessage::EnterSubgraph(
-                                GraphEditorPathComponent {
-                                    node_id,
-                                    // TODO add support for multiple subgraphs
-                                    subgraph_index: 0,
-                                },
-                                GraphEditorSnapshot {
-                                    translation: state.view_translation,
-                                    selected_nodes: state.selected_nodes.iter().copied().collect(),
-                                },
-                            ),
-                        ));
-                        return;
-                    }
-                    state.last_click_on_node = Some(Instant::now());
-
-                    if state.selected_nodes.is_empty() {
-                        state.selected_nodes.insert(node_id);
-                    } else if state.keyboard_modifiers.control() {
-                        if !state.selected_nodes.remove(&node_id) {
-                            state.selected_nodes.insert(node_id);
-                        }
-                    } else if !state.selected_nodes.contains(&node_id) {
-                        state.selected_nodes.clear();
-                        state.selected_nodes.insert(node_id);
-                    }
-                    state.interaction = InteractionState::NodeDragging {
-                        cursor_origin: cursor,
-                        node_origin: state
-                            .selected_nodes
-                            .iter()
-                            .filter_map(|id| {
-                                self.graph.nodes.get(id).map(|node| (*id, node.position))
-                            })
-                            .collect(),
-                        skip_next_release: false,
-                    };
-                    shell.request_redraw();
-                    shell.capture_event();
-                    return;
-                }
-
-                let mode = if state.keyboard_modifiers.shift() {
-                    MarqueeMode::Add
-                } else {
-                    state.selected_nodes.clear();
-                    MarqueeMode::Replace
-                };
-                state.interaction = InteractionState::SelectionDragging {
-                    cursor_origin: cursor,
-                    originally_selected: state.selected_nodes.clone(),
-                    mode,
-                };
-                shell.capture_event();
+            Event::Pointer(pointer_event) if pointer_event.is_primary_press() => {
+                self.handle_primary_press(state, layout, cursor, graph_cursor, shell);
             }
-            Event::Pointer(e @ pointer::Event::PointerReleased { .. })
-                if e.is_primary_release() =>
+            Event::Pointer(pointer_event @ pointer::Event::PointerReleased { .. })
+                if pointer_event.is_primary_release() =>
             {
-                match mem::take(&mut state.interaction) {
-                    InteractionState::NodeDragging {
-                        cursor_origin,
-                        node_origin,
-                        skip_next_release,
-                    } => {
-                        if skip_next_release {
-                            state.interaction = InteractionState::NodeDragging {
-                                cursor_origin,
-                                node_origin,
-                                skip_next_release: false,
-                            };
-                        }
-                        shell.capture_event();
-                    }
-                    InteractionState::EdgeConnecting {
-                        resolved_source, ..
-                    } => {
-                        if let Some(cursor) = graph_cursor.position()
-                            && let Some((end, _)) =
-                                self.find_snap_slot(state, resolved_source, cursor)
-                        {
-                            match (resolved_source, end) {
-                                (GraphSlotId::Input(to), GraphSlotId::Output(from))
-                                | (GraphSlotId::Output(from), GraphSlotId::Input(to)) => {
-                                    shell.publish(GraphEditorEvent::Graph(
-                                        GraphEditorGraphMessage::EdgeCreateRequest(from, to),
-                                    ));
-                                }
-                                _ => {}
-                            }
-                        }
-                        shell.capture_event();
-                        shell.request_redraw();
-                    }
-                    InteractionState::SelectionDragging {
-                        cursor_origin,
-                        originally_selected,
-                        mode,
-                    } => {
-                        let Some(cursor) = graph_cursor.position() else {
-                            return;
-                        };
-                        let selection_rect = Rectangle {
-                            x: cursor_origin.x.min(cursor.x),
-                            y: cursor_origin.y.min(cursor.y),
-                            width: (cursor_origin.x - cursor.x).abs(),
-                            height: (cursor_origin.y - cursor.y).abs(),
-                        };
-                        state.selected_nodes = match mode {
-                            MarqueeMode::Replace => HashSet::new(),
-                            MarqueeMode::Add => originally_selected,
-                        };
-                        for (node, layout) in self.graph.nodes.keys().zip(layout.children()) {
-                            if selection_rect.intersects(&layout.bounds()) {
-                                state.selected_nodes.insert(*node);
-                            }
-                        }
-                        shell.request_redraw();
-                        shell.capture_event();
-                    }
-                    interaction => state.interaction = interaction,
-                }
+                self.handle_primary_release(state, layout, graph_cursor, shell);
             }
-            Event::Pointer(pointer::Event::PointerMoved { .. }) => match &state.interaction {
-                InteractionState::Idle => {}
-                InteractionState::EdgeConnecting { .. } => {
-                    shell.request_redraw();
-                    shell.capture_event();
-                }
-                InteractionState::NodeDragging {
-                    cursor_origin,
-                    node_origin,
-                    ..
-                } => {
-                    let Some(cursor) = graph_cursor.position() else {
-                        return;
-                    };
-                    for selected in &state.selected_nodes {
-                        if let Some(node_origin) = node_origin.get(selected) {
-                            shell.publish(GraphEditorEvent::Graph(
-                                GraphEditorGraphMessage::NodeMoveRequest(
-                                    *node_origin + (cursor - *cursor_origin),
-                                    *selected,
-                                ),
-                            ));
-                        }
-                    }
-                    shell.capture_event();
-                }
-                InteractionState::SelectionDragging {
-                    cursor_origin,
-                    originally_selected,
-                    mode,
-                } => {
-                    let Some(cursor) = graph_cursor.position() else {
-                        return;
-                    };
-                    let selection_rect = Rectangle {
-                        x: cursor_origin.x.min(cursor.x),
-                        y: cursor_origin.y.min(cursor.y),
-                        width: (cursor_origin.x - cursor.x).abs(),
-                        height: (cursor_origin.y - cursor.y).abs(),
-                    };
-                    state.selected_nodes = match mode {
-                        MarqueeMode::Replace => HashSet::new(),
-                        MarqueeMode::Add => originally_selected.clone(),
-                    };
-                    for (node, layout) in self.graph.nodes.keys().zip(layout.children()) {
-                        if selection_rect.intersects(&layout.bounds()) {
-                            state.selected_nodes.insert(*node);
-                        }
-                    }
-                    shell.request_redraw();
-                    shell.capture_event();
-                }
-                InteractionState::ViewDragging {
-                    cursor_origin,
-                    translation_origin,
-                } => {
-                    let Some(cursor) = cursor.position() else {
-                        return;
-                    };
-                    state.view_translation = *translation_origin + (cursor - *cursor_origin);
-                    shell.capture_event();
-                    shell.request_redraw();
-                }
-            },
+            Event::Pointer(pointer::Event::PointerMoved { .. }) => {
+                self.handle_pointer_moved(state, layout, cursor, graph_cursor, shell);
+            }
             Event::Pointer(pointer::Event::WheelScrolled { delta }) => {
-                let Some(cursor) = cursor.position_over(layout.bounds()) else {
-                    return;
-                };
-                let Some(graph_cursor) = graph_cursor.position() else {
-                    return;
-                };
-                let delta = match delta {
-                    mouse::ScrollDelta::Lines { x: _, y } => *y,
-                    mouse::ScrollDelta::Pixels { x: _, y } => *y / 30.0,
-                };
-                let new_scale = (state.view_scale * 1.1_f32.powf(delta)).clamp(0.1, 10.0);
-                let origin = layout.position();
-
-                state.view_scale = new_scale;
-                state.view_translation = (cursor - origin) - (graph_cursor - origin) * new_scale;
-                shell.capture_event();
-                shell.request_redraw();
+                self.handle_wheel_scrolled(state, layout, cursor, graph_cursor, *delta, shell);
             }
             Event::Keyboard(keyboard::Event::KeyPressed {
                 physical_key,
@@ -930,39 +1100,7 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
                 repeat,
                 ..
             }) => {
-                if *repeat {
-                    return;
-                }
-                let key::Physical::Code(key) = *physical_key else {
-                    return;
-                };
-
-                // TODO: make them configurable
-                match key {
-                    key::Code::Delete => {
-                        for node_id in state.selected_nodes.drain() {
-                            shell.publish(GraphEditorEvent::Graph(
-                                GraphEditorGraphMessage::NodeDeleteRequest(node_id),
-                            ));
-                        }
-                        shell.capture_event();
-                        shell.request_redraw();
-                    }
-                    key::Code::KeyA if modifiers.contains(keyboard::Modifiers::SHIFT) => {
-                        state.node_creation_menu.position = cursor.position();
-                        shell.capture_event();
-                        shell.request_redraw();
-                    }
-                    key::Code::KeyF if modifiers.shift() && modifiers.alt() => {
-                        shell.publish(GraphEditorEvent::Graph(GraphEditorGraphMessage::Format(
-                            state.node_bounds.clone(),
-                            state.selected_nodes.clone(),
-                        )));
-                        shell.capture_event();
-                        shell.request_redraw();
-                    }
-                    _ => {}
-                }
+                self.handle_key_pressed(state, *physical_key, *modifiers, *repeat, cursor, shell);
             }
             _ => {}
         }
@@ -977,50 +1115,51 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
         renderer: &GraphRenderer,
     ) -> Interaction {
         let state = tree.state.downcast_ref::<State>();
-        let inverse_view_transformation = state.view_transformation(layout.bounds()).inverse();
-        let graph_cursor = cursor * inverse_view_transformation;
-        let graph_viewport = *viewport * inverse_view_transformation;
-
         if matches!(state.interaction, InteractionState::NodeDragging { .. }) {
-            mouse::Interaction::Grabbing
-        } else {
-            self.graph
-                .nodes
-                .values()
-                .zip(&tree.children)
-                .zip(layout.children())
-                .map(|((child, tree), layout)| {
-                    child.widget.as_widget().mouse_interaction(
-                        tree,
-                        layout,
-                        graph_cursor,
-                        &graph_viewport,
-                        renderer,
-                    )
-                })
-                .max()
-                .unwrap_or_default()
+            return Interaction::Grabbing;
         }
+
+        let inverse = state.view_transformation(layout.bounds()).inverse();
+        let graph_cursor = cursor * inverse;
+        let graph_viewport = *viewport * inverse;
+
+        self.nodes
+            .iter()
+            .zip(&tree.children)
+            .zip(layout.children())
+            .map(|((node, child_tree), node_layout)| {
+                node.widget.as_widget().mouse_interaction(
+                    child_tree,
+                    node_layout,
+                    graph_cursor,
+                    &graph_viewport,
+                    renderer,
+                )
+            })
+            .max()
+            .unwrap_or_default()
     }
 
     fn draw(
         &self,
         tree: &Tree,
         renderer: &mut GraphRenderer,
-        theme: &iced_core::Theme,
+        theme: &GraphTheme,
         style: &renderer::Style,
         layout: Layout<'_>,
         cursor: Cursor,
         viewport: &Rectangle,
     ) {
-        let state = tree.state.downcast_ref::<State>();
-        let view_transformation = state.view_transformation(layout.bounds());
-        let inverse_view_transformation = view_transformation.inverse();
-        let graph_cursor = cursor * inverse_view_transformation;
         let Some(visible_bounds) = layout.bounds().intersection(viewport) else {
             return;
         };
-        let graph_viewport = visible_bounds * inverse_view_transformation;
+
+        let state = tree.state.downcast_ref::<State>();
+        let view_transformation = state.view_transformation(layout.bounds());
+        let inverse = view_transformation.inverse();
+        let graph_cursor = cursor * inverse;
+        let graph_viewport = visible_bounds * inverse;
+
         renderer.fill_quad(
             Quad {
                 bounds: visible_bounds,
@@ -1030,88 +1169,13 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
         );
 
         let mut frame = Frame::with_bounds(renderer, graph_viewport);
-        {
-            let ink = theme.palette().background.base.text;
-            let width = 1.0 / view_transformation.scale_factor();
-            for (step, alpha) in [(20.0, 0.04), (100.0, 0.08)] {
-                let stroke = Stroke {
-                    style: ink.scale_alpha(alpha).into(),
-                    width,
-                    ..Default::default()
-                };
-                let start = (graph_viewport.x / step).floor() * step;
-                let mut x = start;
-                while x < graph_viewport.x + graph_viewport.width {
-                    frame.stroke(
-                        &geometry::Path::line(
-                            Point::new(x, graph_viewport.y),
-                            Point::new(x, graph_viewport.y + graph_viewport.height),
-                        ),
-                        stroke,
-                    );
-                    x += step;
-                }
-                let start = (graph_viewport.y / step).floor() * step;
-                let mut y = start;
-                while y < graph_viewport.y + graph_viewport.height {
-                    frame.stroke(
-                        &geometry::Path::line(
-                            Point::new(graph_viewport.x, y),
-                            Point::new(graph_viewport.x + graph_viewport.width, y),
-                        ),
-                        stroke,
-                    );
-                    y += step;
-                }
-            }
-        }
-        for (to, edge) in &self.graph.edges {
-            let from_pos = state.slot_pins.get_output(&edge.from);
-            let to_pos = state.slot_pins.get_input(to);
-            if let (Some(from_pos), Some(to_pos)) = (from_pos, to_pos) {
-                let from_color = themed_color(theme, edge.from_hue, edge.from_chroma);
-                let to_color = themed_color(theme, edge.to_hue, edge.to_chroma);
-                let style = edge_stroke_style(*from_pos, *to_pos, from_color, to_color);
-
-                let dx = ((to_pos.x - from_pos.x).abs() * 0.6).clamp(45.0, 160.0);
-                frame.stroke(
-                    &geometry::Path::new(|path| {
-                        path.move_to(*from_pos);
-                        path.bezier_curve_to(
-                            Point::new(from_pos.x + dx, from_pos.y),
-                            Point::new(to_pos.x - dx, to_pos.y),
-                            *to_pos,
-                        );
-                    }),
-                    Stroke {
-                        style,
-                        width: 2.0,
-                        ..Default::default()
-                    },
-                );
-
-                let mid_x = (from_pos.x + to_pos.x) / 2.0;
-                let mid_y = (from_pos.y + to_pos.y) / 2.0;
-                if from_color == to_color {
-                    frame.fill_rectangle(
-                        Point::new(mid_x - 2.5, mid_y - 2.5),
-                        Size::new(5.0, 5.0),
-                        from_color,
-                    );
-                } else {
-                    frame.fill_rectangle(
-                        Point::new(mid_x - 2.5, mid_y - 2.5),
-                        Size::new(2.5, 5.0),
-                        from_color,
-                    );
-                    frame.fill_rectangle(
-                        Point::new(mid_x, mid_y - 2.5),
-                        Size::new(2.5, 5.0),
-                        to_color,
-                    );
-                }
-            }
-        }
+        draw_grid(
+            &mut frame,
+            graph_viewport,
+            theme,
+            view_transformation.scale_factor(),
+        );
+        self.draw_edges(state, theme, &mut frame);
 
         renderer.with_layer(visible_bounds, |renderer| {
             renderer.with_transformation(view_transformation, |renderer| {
@@ -1121,166 +1185,47 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
 
         renderer.with_layer(visible_bounds, |renderer| {
             renderer.with_transformation(view_transformation, |renderer| {
-                for ((child, node_tree), node_layout) in self
-                    .graph
-                    .nodes
-                    .values()
-                    .zip(&tree.children)
-                    .zip(layout.children())
-                    .filter(|(_, layout)| layout.bounds().intersects(&graph_viewport))
-                {
-                    let node_bounds = node_layout.bounds();
-                    let selected = state.selected_nodes.contains(&child.node_id);
-                    let shadow_offset = if selected { 4.0 } else { 3.0 };
-                    let shadow_alpha = if selected { 0.28 } else { 0.2 };
-                    renderer.fill_quad(
-                        Quad {
-                            bounds: Rectangle::new(
-                                Point::new(
-                                    node_bounds.x + shadow_offset,
-                                    node_bounds.y + shadow_offset,
-                                ),
-                                node_bounds.size(),
-                            ),
-                            ..Default::default()
-                        },
-                        Color::BLACK.scale_alpha(shadow_alpha),
-                    );
-                    if selected {
-                        renderer.fill_quad(
-                            Quad {
-                                bounds: node_bounds.expand(2.0),
-                                border: Border::default()
-                                    .width(2.0)
-                                    .color(theme.palette().primary.base.color),
-                                ..Default::default()
-                            },
-                            Color::TRANSPARENT,
-                        );
-                    }
-                    child.widget.as_widget().draw(
-                        node_tree,
-                        renderer,
-                        theme,
-                        style,
-                        node_layout,
-                        graph_cursor,
-                        &graph_viewport,
-                    );
-                    if self.graph.vert_in_loop.contains(&child.node_id) {
-                        renderer.fill_quad(
-                            Quad {
-                                bounds: node_layout.bounds(),
-                                ..Default::default()
-                            },
-                            Color::from_rgb8(255, 0, 0).scale_alpha(0.3),
-                        );
-                    }
-                }
+                self.draw_nodes(
+                    tree,
+                    renderer,
+                    theme,
+                    style,
+                    layout,
+                    graph_cursor,
+                    graph_viewport,
+                );
             });
         });
 
-        if let (
-            InteractionState::EdgeConnecting {
-                resolved_source,
-                hue,
-                chroma,
-            },
-            Some(cursor_pos),
-        ) = (&state.interaction, graph_cursor.position())
-            && let Some(start_pos) = state.slot_pins.get(resolved_source)
-        {
-            let snapped = self.find_snap_slot(state, *resolved_source, cursor_pos);
-            let end_pos = snapped.map_or(cursor_pos, |(_, pos)| pos);
-            let source_color = themed_color(theme, *hue, *chroma);
-            let snapped_color = snapped.and_then(|(snapped_id, _)| {
-                self.graph
-                    .slots
-                    .get(&snapped_id)
-                    .map(|slot| themed_color(theme, slot.hue, slot.chroma))
-            });
-            let (from_pos, to_pos, from_color, to_color) = match resolved_source {
-                GraphSlotId::Output(_) => (
-                    *start_pos,
-                    end_pos,
-                    source_color,
-                    snapped_color.unwrap_or(source_color),
-                ),
-                GraphSlotId::Input(_) => (
-                    end_pos,
-                    *start_pos,
-                    snapped_color.unwrap_or(source_color),
-                    source_color,
-                ),
-            };
-
-            let mut frame = Frame::with_bounds(renderer, graph_viewport);
-            let dx = ((to_pos.x - from_pos.x).abs() * 0.6).clamp(45.0, 160.0);
-            frame.stroke(
-                &geometry::Path::new(|path| {
-                    path.move_to(from_pos);
-                    path.bezier_curve_to(
-                        Point::new(from_pos.x + dx, from_pos.y),
-                        Point::new(to_pos.x - dx, to_pos.y),
-                        to_pos,
-                    );
-                }),
-                Stroke {
-                    style: edge_stroke_style(from_pos, to_pos, from_color, to_color),
-                    width: 2.0,
-                    ..Default::default()
-                },
-            );
-
-            if let Some((_, snapped_pos)) = snapped {
-                let highlight_color = snapped_color.unwrap_or(source_color);
-                let highlight_size = 13.0;
-                frame.stroke(
-                    &geometry::Path::rectangle(
-                        Point::new(
-                            snapped_pos.x - highlight_size / 2.0,
-                            snapped_pos.y - highlight_size / 2.0,
-                        ),
-                        Size::new(highlight_size, highlight_size),
-                    ),
-                    Stroke {
-                        style: highlight_color.into(),
-                        width: 2.0,
-                        ..Default::default()
-                    },
-                );
+        match (&state.interaction, graph_cursor.position()) {
+            (InteractionState::EdgeConnecting(resolved_source), Some(cursor_pos)) => {
+                let mut frame = Frame::with_bounds(renderer, graph_viewport);
+                if self.draw_connecting_edge(state, *resolved_source, cursor_pos, theme, &mut frame)
+                {
+                    renderer.with_layer(visible_bounds, |renderer| {
+                        renderer.with_transformation(view_transformation, |renderer| {
+                            renderer.draw_geometry(frame.into_geometry());
+                        });
+                    });
+                }
             }
-
-            renderer.with_layer(visible_bounds, |renderer| {
-                renderer.with_transformation(view_transformation, |renderer| {
-                    renderer.draw_geometry(frame.into_geometry());
-                });
-            });
-        };
-
-        if let InteractionState::SelectionDragging { cursor_origin, .. } = &state.interaction {
-            let Some(cursor_pos) = graph_cursor.position() else {
-                return;
-            };
-            renderer.with_layer(visible_bounds, |renderer| {
-                renderer.with_transformation(view_transformation, |renderer| {
-                    renderer.fill_quad(
-                        Quad {
-                            bounds: Rectangle {
-                                x: cursor_origin.x.min(cursor_pos.x),
-                                y: cursor_origin.y.min(cursor_pos.y),
-                                width: (cursor_origin.x - cursor_pos.x).abs(),
-                                height: (cursor_origin.y - cursor_pos.y).abs(),
+            (InteractionState::SelectionDragging { cursor_origin, .. }, Some(cursor_pos)) => {
+                renderer.with_layer(visible_bounds, |renderer| {
+                    renderer.with_transformation(view_transformation, |renderer| {
+                        renderer.fill_quad(
+                            Quad {
+                                bounds: rect_from_points(*cursor_origin, cursor_pos),
+                                border: Border::default()
+                                    .width(2.0)
+                                    .color(theme.palette().primary.strong.color.scale_alpha(0.5)),
+                                ..Default::default()
                             },
-                            border: Border::default()
-                                .width(2.0)
-                                .color(theme.palette().primary.strong.color.scale_alpha(0.5)),
-                            ..Default::default()
-                        },
-                        theme.palette().primary.base.color.scale_alpha(0.3),
-                    );
+                            theme.palette().primary.base.color.scale_alpha(0.3),
+                        );
+                    });
                 });
-            });
+            }
+            _ => {}
         }
     }
 
@@ -1296,83 +1241,83 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
             .state
             .downcast_ref::<State>()
             .view_transformation(layout.bounds());
-        let inverse_view_transformation = view_transformation.inverse();
-        let graph_viewport = *viewport * inverse_view_transformation;
+        let inverse = view_transformation.inverse();
+        let graph_viewport = *viewport * inverse;
 
         // Menus inside nodes assume the viewport starts at (0, 0) when measuring the
         // space above/below themselves, so node overlays live in a viewport-relative
         // frame: the viewport origin is subtracted here and restored by
         // TransformedGraphOverlay after layout.
         let viewport_origin = Vector::new(graph_viewport.x, graph_viewport.y);
-        for ((child, tree), layout) in self
-            .graph
+        for ((node, child_tree), node_layout) in self
             .nodes
-            .values_mut()
+            .iter_mut()
             .zip(&mut tree.children)
             .zip(layout.children())
         {
-            if let Some(overlay) = child.widget.as_widget_mut().overlay(
-                tree,
-                layout,
+            if let Some(overlay) = node.widget.as_widget_mut().overlay(
+                child_tree,
+                node_layout,
                 renderer,
                 &Rectangle::new(Point::ORIGIN, graph_viewport.size()),
                 translation - viewport_origin,
             ) {
-                return Some(overlay::Element::new(Box::new(
-                    TransformedGraphOverlay::new(overlay, view_transformation, viewport_origin),
-                )));
+                return Some(overlay::Element::new(Box::new(TransformedGraphOverlay {
+                    content: overlay,
+                    transformation: view_transformation,
+                    origin: viewport_origin,
+                })));
             }
         }
 
         let state = tree.state.downcast_mut::<State>();
-        if let Some(menu_position) = state.node_creation_menu.position {
-            let graph_origin = Vector::new(layout.position().x, layout.position().y);
-            let graph_cursor = menu_position * inverse_view_transformation;
-            let node_position = graph_cursor - graph_origin;
-            let NodeCreationMenuState {
-                position,
-                state: menu_state,
-                hovered,
-            } = &mut state.node_creation_menu;
-            let selected_nodes = &mut state.selected_nodes;
-            let interaction = &mut state.interaction;
-            let menu = menu::Menu::new(
-                menu_state,
-                &self.node_creation_menu_items,
-                hovered,
-                &|item| item.to_string(),
-                move |name| {
-                    let node_id = GraphNodeId::new(Uuid::new_v4());
-                    selected_nodes.clear();
-                    selected_nodes.insert(node_id);
-                    *interaction = InteractionState::NodeDragging {
-                        cursor_origin: graph_cursor,
-                        node_origin: HashMap::from([(node_id, node_position)]),
-                        skip_next_release: true,
-                    };
-                    GraphEditorEvent::Graph(GraphEditorGraphMessage::NodeCreateRequest(
-                        node_position,
-                        name.node_title,
-                        node_id,
-                    ))
-                },
-                None,
-                &self.node_creation_menu_class,
-            )
-            .width(200.0)
-            .padding(2);
+        let menu_position = state.node_creation_menu.position?;
+        let graph_origin = Vector::new(layout.position().x, layout.position().y);
+        let graph_cursor = menu_position * inverse;
+        let node_position = graph_cursor - graph_origin;
 
-            return Some(overlay::Element::new(Box::new(NodeCreationMenuOverlay {
-                content: menu.overlay(menu_position, *viewport, 0.0, Length::Shrink),
-                position,
-            })));
-        }
+        let NodeCreationMenuState {
+            position,
+            state: menu_state,
+            hovered,
+        } = &mut state.node_creation_menu;
+        let selected_nodes = &mut state.selected_nodes;
+        let interaction = &mut state.interaction;
 
-        None
+        let menu = menu::Menu::new(
+            menu_state,
+            &self.node_types,
+            hovered,
+            &|title| t!(title),
+            move |node_title| {
+                let node_id = GraphNodeId::new(Uuid::new_v4());
+                selected_nodes.clear();
+                selected_nodes.insert(node_id);
+                *interaction = InteractionState::NodeDragging {
+                    cursor_origin: graph_cursor,
+                    node_origin: HashMap::from([(node_id, node_position)]),
+                    skip_next_release: true,
+                };
+                GraphEditorEvent::Graph(GraphEditorGraphMessage::NodeCreateRequest(
+                    node_position,
+                    node_title,
+                    node_id,
+                ))
+            },
+            None,
+            &self.menu_class,
+        )
+        .width(NODE_WIDTH)
+        .padding(2);
+
+        Some(overlay::Element::new(Box::new(NodeCreationMenuOverlay {
+            content: menu.overlay(menu_position, *viewport, 0.0, Length::Shrink),
+            position,
+        })))
     }
 }
 
-impl<'a> From<GraphEditorView<'a>> for Element<'a, GraphEditorEvent, GraphTheme, GraphRenderer> {
+impl<'a> From<GraphEditorView<'a>> for GraphElement<'a, GraphEditorEvent> {
     fn from(value: GraphEditorView<'a>) -> Self {
         Element::new(value)
     }
@@ -1465,17 +1410,9 @@ struct TransformedGraphOverlay<'a> {
     origin: Vector,
 }
 
-impl<'a> TransformedGraphOverlay<'a> {
-    fn new(
-        content: overlay::Element<'a, GraphEditorEvent, GraphTheme, GraphRenderer>,
-        transformation: Transformation,
-        origin: Vector,
-    ) -> Self {
-        Self {
-            content,
-            transformation,
-            origin,
-        }
+impl TransformedGraphOverlay<'_> {
+    fn inner_layout<'a>(layout: Layout<'a>) -> Layout<'a> {
+        layout.children().next().unwrap_or(layout)
     }
 }
 
@@ -1507,11 +1444,9 @@ impl iced_core::Overlay<GraphEditorEvent, GraphTheme, GraphRenderer>
         renderer: &GraphRenderer,
         operation: &mut dyn Operation,
     ) {
-        self.content.as_overlay_mut().operate(
-            layout.children().next().unwrap_or(layout),
-            renderer,
-            operation,
-        );
+        self.content
+            .as_overlay_mut()
+            .operate(Self::inner_layout(layout), renderer, operation);
     }
 
     fn update(
@@ -1524,7 +1459,7 @@ impl iced_core::Overlay<GraphEditorEvent, GraphTheme, GraphRenderer>
     ) {
         self.content.as_overlay_mut().update(
             event,
-            layout.children().next().unwrap_or(layout),
+            Self::inner_layout(layout),
             cursor * self.transformation.inverse(),
             renderer,
             shell,
@@ -1538,7 +1473,7 @@ impl iced_core::Overlay<GraphEditorEvent, GraphTheme, GraphRenderer>
         renderer: &GraphRenderer,
     ) -> Interaction {
         self.content.as_overlay().mouse_interaction(
-            layout.children().next().unwrap_or(layout),
+            Self::inner_layout(layout),
             cursor * self.transformation.inverse(),
             renderer,
         )
@@ -1557,7 +1492,7 @@ impl iced_core::Overlay<GraphEditorEvent, GraphTheme, GraphRenderer>
                 renderer,
                 theme,
                 style,
-                layout.children().next().unwrap_or(layout),
+                Self::inner_layout(layout),
                 cursor * self.transformation.inverse(),
             );
         });
@@ -1572,13 +1507,13 @@ impl iced_core::Overlay<GraphEditorEvent, GraphTheme, GraphRenderer>
 
         self.content
             .as_overlay_mut()
-            .overlay(layout.children().next().unwrap_or(layout), renderer)
-            .map(|overlay| {
-                overlay::Element::new(Box::new(TransformedGraphOverlay::new(
-                    overlay,
+            .overlay(Self::inner_layout(layout), renderer)
+            .map(|content| {
+                overlay::Element::new(Box::new(TransformedGraphOverlay {
+                    content,
                     transformation,
-                    Vector::ZERO,
-                )))
+                    origin: Vector::ZERO,
+                }))
             })
     }
 
@@ -1591,7 +1526,6 @@ struct State {
     view_translation: Vector,
     view_scale: f32,
     keyboard_modifiers: keyboard::Modifiers,
-
     node_creation_menu: NodeCreationMenuState,
     last_click_on_node: Option<Instant>,
     selected_nodes: HashSet<GraphNodeId>,
@@ -1615,15 +1549,15 @@ impl State {
 impl Default for State {
     fn default() -> Self {
         Self {
-            view_translation: Default::default(),
+            view_translation: Vector::default(),
             view_scale: 1.0,
-            keyboard_modifiers: Default::default(),
-            node_creation_menu: Default::default(),
-            last_click_on_node: Default::default(),
-            selected_nodes: Default::default(),
-            interaction: Default::default(),
-            node_bounds: Default::default(),
-            slot_pins: Default::default(),
+            keyboard_modifiers: keyboard::Modifiers::default(),
+            node_creation_menu: NodeCreationMenuState::default(),
+            last_click_on_node: None,
+            selected_nodes: HashSet::new(),
+            interaction: InteractionState::default(),
+            node_bounds: HashMap::new(),
+            slot_pins: GraphSlotPinPositionCollection::default(),
         }
     }
 }
@@ -1644,11 +1578,7 @@ enum InteractionState {
         node_origin: HashMap<GraphNodeId, Point>,
         skip_next_release: bool,
     },
-    EdgeConnecting {
-        resolved_source: GraphSlotId,
-        hue: f32,
-        chroma: f32,
-    },
+    EdgeConnecting(GraphSlotId),
     SelectionDragging {
         cursor_origin: Point,
         originally_selected: HashSet<GraphNodeId>,
@@ -1685,6 +1615,73 @@ pub fn themed_color(theme: &GraphTheme, hue: f32, chroma: f32) -> Color {
     }
 }
 
+fn draw_grid(
+    frame: &mut Frame<GraphRenderer>,
+    viewport: Rectangle,
+    theme: &GraphTheme,
+    scale: f32,
+) {
+    let ink = theme.palette().background.base.text;
+    let width = 1.0 / scale;
+
+    for (step, alpha) in [(20.0, 0.04), (100.0, 0.08)] {
+        let stroke = Stroke {
+            style: ink.scale_alpha(alpha).into(),
+            width,
+            ..Default::default()
+        };
+
+        let mut x = (viewport.x / step).floor() * step;
+        while x < viewport.x + viewport.width {
+            frame.stroke(
+                &geometry::Path::line(
+                    Point::new(x, viewport.y),
+                    Point::new(x, viewport.y + viewport.height),
+                ),
+                stroke,
+            );
+            x += step;
+        }
+
+        let mut y = (viewport.y / step).floor() * step;
+        while y < viewport.y + viewport.height {
+            frame.stroke(
+                &geometry::Path::line(
+                    Point::new(viewport.x, y),
+                    Point::new(viewport.x + viewport.width, y),
+                ),
+                stroke,
+            );
+            y += step;
+        }
+    }
+}
+
+fn stroke_edge_curve(
+    frame: &mut Frame<GraphRenderer>,
+    from: Point,
+    to: Point,
+    from_color: Color,
+    to_color: Color,
+) {
+    let dx = ((to.x - from.x).abs() * 0.6).clamp(45.0, 160.0);
+    frame.stroke(
+        &geometry::Path::new(|path| {
+            path.move_to(from);
+            path.bezier_curve_to(
+                Point::new(from.x + dx, from.y),
+                Point::new(to.x - dx, to.y),
+                to,
+            );
+        }),
+        Stroke {
+            style: edge_stroke_style(from, to, from_color, to_color),
+            width: 2.0,
+            ..Default::default()
+        },
+    );
+}
+
 fn edge_stroke_style(
     from_pos: Point,
     to_pos: Point,
@@ -1708,33 +1705,11 @@ fn edge_stroke_style(
     }
 }
 
-fn edge_snap_radius(view_scale: f32) -> f32 {
-    // Keep a consistent screen-space snap feel while never shrinking below the pin size at high zoom.
-    (EDGE_SNAP_RADIUS / view_scale).max(SLOT_PIN_PRESS_RADIUS)
-}
-
-fn find_nearest_connectable_slot(
-    slot_pins: impl IntoIterator<Item = (GraphSlotId, Point)>,
-    source: GraphSlotId,
-    cursor: Point,
-    snap_radius: f32,
-    can_connect: impl Fn(GraphOutputSlotId, GraphInputSlotId) -> bool,
-) -> Option<(GraphSlotId, Point)> {
-    slot_pins
-        .into_iter()
-        .filter_map(|(slot_id, slot_pos)| {
-            let compatible = match (source, slot_id) {
-                (GraphSlotId::Output(from), GraphSlotId::Input(to))
-                | (GraphSlotId::Input(to), GraphSlotId::Output(from)) => can_connect(from, to),
-                _ => false,
-            };
-            if !compatible {
-                return None;
-            }
-
-            let distance = slot_pos.distance(cursor);
-            (distance <= snap_radius).then_some((slot_id, slot_pos, distance))
-        })
-        .min_by(|(_, _, a), (_, _, b)| a.total_cmp(b))
-        .map(|(slot_id, slot_pos, _)| (slot_id, slot_pos))
+fn rect_from_points(a: Point, b: Point) -> Rectangle {
+    Rectangle {
+        x: a.x.min(b.x),
+        y: a.y.min(b.y),
+        width: (a.x - b.x).abs(),
+        height: (a.y - b.y).abs(),
+    }
 }
