@@ -44,6 +44,9 @@ use crate::{
 
 pub const NODE_WIDTH: f32 = 200.0;
 
+const SLOT_PIN_PRESS_RADIUS: f32 = 9.0;
+const EDGE_SNAP_RADIUS: f32 = 24.0;
+
 pub struct GraphEditor<'a, Message> {
     graph: &'a Graph,
     on_change: Box<dyn Fn(GraphEditorMessage) -> Message + 'a>,
@@ -251,6 +254,7 @@ impl Graph {
 /// background grid. It handles node dragging, marquee selection, edge wiring, auto-layout formatting,
 /// and the right-click / `Shift+A` node creation context menu.
 pub struct GraphEditorView<'a> {
+    source_graph: &'a Graph,
     graph: DrawableGraph<'a>,
     node_creation_menu_items: Vec<NodeCreationMenuItem>,
     node_creation_menu_class: <GraphTheme as menu::Catalog>::Class<'a>,
@@ -261,6 +265,7 @@ pub struct GraphEditorView<'a> {
 impl<'a> GraphEditorView<'a> {
     pub fn new(graph: &'a Graph) -> Self {
         Self {
+            source_graph: graph,
             graph: DrawableGraph::new(graph),
             node_creation_menu_items: graph
                 .resources
@@ -289,6 +294,21 @@ impl<'a> GraphEditorView<'a> {
     pub fn recover(mut self, snapshot: GraphEditorSnapshot) -> Self {
         self.snapshot = Some(snapshot);
         self
+    }
+
+    fn find_snap_slot(
+        &self,
+        state: &State,
+        source: GraphSlotId,
+        cursor: Point,
+    ) -> Option<(GraphSlotId, Point)> {
+        find_nearest_connectable_slot(
+            state.slot_pins.all().map(|(id, pos)| (*id, *pos)),
+            source,
+            cursor,
+            edge_snap_radius(state.view_scale),
+            |from, to| self.source_graph.can_connect_slots(from, to),
+        )
     }
 }
 
@@ -614,8 +634,7 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
             return;
         }
 
-        const SLOT_PIN_SNAP: f32 = 3.0 * 3.0;
-        let slot_pin_snap = SLOT_PIN_SNAP / state.view_scale;
+        let slot_pin_press_radius = SLOT_PIN_PRESS_RADIUS / state.view_scale;
         match event {
             Event::Pointer(event) if event.is_secondary_press() => {
                 let Some(cursor) = cursor.position_over(layout.bounds()) else {
@@ -658,7 +677,7 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
 
                 for (slot_id, slot_pos) in state.slot_pins.all() {
                     let d = slot_pos.distance(cursor);
-                    if d > slot_pin_snap {
+                    if d > slot_pin_press_radius {
                         continue;
                     }
 
@@ -776,18 +795,10 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
                     InteractionState::EdgeConnecting {
                         resolved_source, ..
                     } => {
-                        let mut found = None;
-                        for (slot_id, slot_pos) in state.slot_pins.all() {
-                            let Some(cursor) = graph_cursor.position() else {
-                                return;
-                            };
-                            if slot_pos.distance(cursor) < slot_pin_snap {
-                                found = Some(*slot_id);
-                                break;
-                            }
-                        }
-
-                        if let Some(end) = found {
+                        if let Some(cursor) = graph_cursor.position()
+                            && let Some((end, _)) =
+                                self.find_snap_slot(state, resolved_source, cursor)
+                        {
                             match (resolved_source, end) {
                                 (GraphSlotId::Input(to), GraphSlotId::Output(from))
                                 | (GraphSlotId::Output(from), GraphSlotId::Input(to)) => {
@@ -1179,15 +1190,22 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
         ) = (&state.interaction, graph_cursor.position())
             && let Some(start_pos) = state.slot_pins.get(resolved_source)
         {
+            let snapped = self.find_snap_slot(state, *resolved_source, cursor_pos);
+            let end_pos = snapped.map_or(cursor_pos, |(_, pos)| pos);
+            let (from_pos, to_pos) = match resolved_source {
+                GraphSlotId::Output(_) => (*start_pos, end_pos),
+                GraphSlotId::Input(_) => (end_pos, *start_pos),
+            };
+
             let mut frame = Frame::with_bounds(renderer, graph_viewport);
-            let dx = ((cursor_pos.x - start_pos.x).abs() * 0.6).clamp(45.0, 160.0);
+            let dx = ((to_pos.x - from_pos.x).abs() * 0.6).clamp(45.0, 160.0);
             frame.stroke(
                 &geometry::Path::new(|path| {
-                    path.move_to(*start_pos);
+                    path.move_to(from_pos);
                     path.bezier_curve_to(
-                        Point::new(start_pos.x + dx, start_pos.y),
-                        Point::new(cursor_pos.x - dx, cursor_pos.y),
-                        cursor_pos,
+                        Point::new(from_pos.x + dx, from_pos.y),
+                        Point::new(to_pos.x - dx, to_pos.y),
+                        to_pos,
                     );
                 }),
                 Stroke {
@@ -1196,6 +1214,30 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
                     ..Default::default()
                 },
             );
+
+            if let Some((snapped_id, snapped_pos)) = snapped {
+                let highlight_color = self
+                    .graph
+                    .slots
+                    .get(&snapped_id)
+                    .map(|slot| themed_color(theme, slot.hue, slot.chroma))
+                    .unwrap_or_else(|| themed_color(theme, *hue, *chroma));
+                let highlight_size = 13.0;
+                frame.stroke(
+                    &geometry::Path::rectangle(
+                        Point::new(
+                            snapped_pos.x - highlight_size / 2.0,
+                            snapped_pos.y - highlight_size / 2.0,
+                        ),
+                        Size::new(highlight_size, highlight_size),
+                    ),
+                    Stroke {
+                        style: highlight_color.into(),
+                        width: 2.0,
+                        ..Default::default()
+                    },
+                );
+            }
 
             renderer.with_layer(visible_bounds, |renderer| {
                 renderer.with_transformation(view_transformation, |renderer| {
@@ -1629,4 +1671,35 @@ pub fn themed_color(theme: &GraphTheme, hue: f32, chroma: f32) -> Color {
         b: rgb.b.clamp(0.0, 1.0),
         a: 1.0,
     }
+}
+
+fn edge_snap_radius(view_scale: f32) -> f32 {
+    // Keep a consistent screen-space snap feel while never shrinking below the pin size at high zoom.
+    (EDGE_SNAP_RADIUS / view_scale).max(SLOT_PIN_PRESS_RADIUS)
+}
+
+fn find_nearest_connectable_slot(
+    slot_pins: impl IntoIterator<Item = (GraphSlotId, Point)>,
+    source: GraphSlotId,
+    cursor: Point,
+    snap_radius: f32,
+    can_connect: impl Fn(GraphOutputSlotId, GraphInputSlotId) -> bool,
+) -> Option<(GraphSlotId, Point)> {
+    slot_pins
+        .into_iter()
+        .filter_map(|(slot_id, slot_pos)| {
+            let compatible = match (source, slot_id) {
+                (GraphSlotId::Output(from), GraphSlotId::Input(to))
+                | (GraphSlotId::Input(to), GraphSlotId::Output(from)) => can_connect(from, to),
+                _ => false,
+            };
+            if !compatible {
+                return None;
+            }
+
+            let distance = slot_pos.distance(cursor);
+            (distance <= snap_radius).then_some((slot_id, slot_pos, distance))
+        })
+        .min_by(|(_, _, a), (_, _, b)| a.total_cmp(b))
+        .map(|(slot_id, slot_pos, _)| (slot_id, slot_pos))
 }
