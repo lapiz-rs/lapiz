@@ -452,9 +452,9 @@ where
                         operation,
                     );
                 });
+                shell.request_redraw();
             }
 
-            shell.request_redraw();
             if event_captured {
                 return;
             }
@@ -573,7 +573,7 @@ where
 
                 shell.capture_event();
             }
-            Event::Pointer(pointer::Event::PointerMoved { position, .. })
+            Event::Pointer(pointer::Event::PointerMoved { .. })
                 if matches!(
                     state.interaction,
                     SpinSliderState::Pressing {
@@ -581,6 +581,9 @@ where
                     } | SpinSliderState::Dragging { .. }
                 ) =>
             {
+                let Some(position) = cursor.land().position() else {
+                    return;
+                };
                 let value = self.percentage_to_value((position.x - field.x) / field.width);
                 state.interaction = SpinSliderState::Dragging { value };
                 if value != self.value
