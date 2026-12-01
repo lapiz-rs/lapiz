@@ -951,31 +951,8 @@ impl GraphNode for RepeatNode {
             let input_slot_id = next_slots[&local.id];
             let next = body_outputs
                 .get(&input_slot_id)
-                .ok_or_else(|| anyhow!("Repeat body output value of {} is missing", local.name))?;
-            let input_slot = body
-                .slots
-                .get_input(&input_slot_id)
-                .ok_or(GraphNodeCodeGenError::MissingInputSlot)?;
-            let next = if let Some(connected) = input_slot.connected {
-                let output_slot = body
-                    .slots
-                    .get_output(&connected)
-                    .ok_or(GraphNodeCodeGenError::MissingOutputSlot)?;
-                if output_slot.data_ty.id() != input_slot.data.ty().id() {
-                    ctx.resources
-                        .type_registry
-                        .try_wgsl_cast(
-                            &*output_slot.data_ty,
-                            input_slot.data.ty().as_ref(),
-                            next.clone(),
-                        )
-                        .ok_or(GraphNodeCodeGenError::FailedToCastVariable)?
-                } else {
-                    next.clone()
-                }
-            } else {
-                next.clone()
-            };
+                .ok_or_else(|| anyhow!("Repeat body output value of {} is missing", local.name))?
+                .clone();
             let value = current[&local.id].clone();
             code.push_str(&quote_statement! { #value = #next; }.to_string());
             code.push('\n');

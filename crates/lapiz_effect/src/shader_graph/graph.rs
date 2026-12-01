@@ -635,7 +635,17 @@ impl Graph {
             .filter_map(|input_slot_id| {
                 let input_slot = self.slots.inputs.get(input_slot_id)?;
                 if let Some(connected_output_id) = input_slot.connected {
-                    output_slot_idents.get(&connected_output_id).cloned()
+                    let expr = output_slot_idents.get(&connected_output_id)?.clone();
+                    let output_slot = self.slots.outputs.get(&connected_output_id)?;
+                    if output_slot.data_ty.id() != input_slot.data.ty().id() {
+                        self.resources.type_registry.try_wgsl_cast(
+                            &*output_slot.data_ty,
+                            input_slot.data.ty().as_ref(),
+                            expr,
+                        )
+                    } else {
+                        Some(expr)
+                    }
                 } else {
                     input_slot.data.to_code()
                 }
