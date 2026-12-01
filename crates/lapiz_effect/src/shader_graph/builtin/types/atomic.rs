@@ -65,7 +65,7 @@ macro_rules! atomic_type {
                 let value_type = Ident::new($wgsl.into());
                 let declaration = match stage {
                     GraphShaderStage::Input => quote_declaration! {
-                        @group(#group) @binding(#binding) var<storage, read> #name: atomic<#value_type>;
+                        @group(#group) @binding(#binding) var<storage, read> #name: #value_type;
                     },
                     GraphShaderStage::Eval | GraphShaderStage::Main => quote_declaration! {
                         @group(#group) @binding(#binding) var<storage, read_write> #name: atomic<#value_type>;
@@ -114,10 +114,9 @@ macro_rules! atomic_type {
                 ctx: &mut GraphNodeCodeGenContext,
             ) -> Result<String> {
                 ctx.get_output(base_index)?;
-                let name = Ident::new(input_name.to_string());
                 ctx.output_slot_idents.insert(
                     ctx.outputs[base_index],
-                    quote_expression! { atomicLoad(&#name) },
+                    Ident::new(input_name.to_string()).into(),
                 );
                 Ok(String::new())
             }
@@ -219,7 +218,7 @@ macro_rules! atomic_array_type {
                 let value_type = Ident::new($wgsl.into());
                 let declaration = match stage {
                     GraphShaderStage::Input => quote_declaration! {
-                        @group(#group) @binding(#binding) var<storage, read> #name: array<atomic<#value_type>>;
+                        @group(#group) @binding(#binding) var<storage, read> #name: array<#value_type>;
                     },
                     GraphShaderStage::Eval | GraphShaderStage::Main => quote_declaration! {
                         @group(#group) @binding(#binding) var<storage, read_write> #name: array<atomic<#value_type>>;
@@ -284,7 +283,7 @@ macro_rules! atomic_array_type {
                 let name = Ident::new(input_name.to_string());
                 ctx.output_slot_idents.insert(
                     ctx.outputs[base_index],
-                    quote_expression! { atomicLoad(&#name[dispatch_index]) },
+                    quote_expression! { #name[dispatch_index] },
                 );
                 Ok(String::new())
             }

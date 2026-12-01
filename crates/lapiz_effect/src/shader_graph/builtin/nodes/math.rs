@@ -1042,7 +1042,7 @@ impl GraphNode for RectMathNode {
                     quote_statement! { var #output = render::math::Rect(#min, #max); }.to_string(),
                     quote_statement! {
                         if any(#min > #max) {
-                            #output = render::math::Rect(vec2f(1.0, -1.0));
+                            #output = render::math::Rect(vec2f(1.0), vec2f(-1.0));
                         }
                     }
                     .to_string(),
@@ -1058,7 +1058,7 @@ impl GraphNode for RectMathNode {
                     quote_statement! { var #output = render::math::Rect(#min, #max); }.to_string(),
                     quote_statement! {
                         if any(#min > #max) {
-                            #output = render::math::Rect(vec2f(1.0, -1.0));
+                            #output = render::math::Rect(vec2f(1.0), vec2f(-1.0));
                         }
                     }
                     .to_string(),
