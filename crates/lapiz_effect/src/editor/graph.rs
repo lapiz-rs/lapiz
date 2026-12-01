@@ -695,7 +695,7 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
                         }
                         GraphSlotId::Output(id) => GraphSlotId::Output(*id),
                     };
-                    let Some(slot_data) = self.graph.slots.get(slot_id) else {
+                    let Some(slot_data) = self.graph.slots.get(&resolved_source) else {
                         continue;
                     };
 
@@ -1069,22 +1069,9 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
             let from_pos = state.slot_pins.get_output(&edge.from);
             let to_pos = state.slot_pins.get_input(to);
             if let (Some(from_pos), Some(to_pos)) = (from_pos, to_pos) {
-                let style = if edge.from_hue == edge.to_hue && edge.from_chroma == edge.to_chroma {
-                    geometry::Style::Solid(themed_color(theme, edge.from_hue, edge.from_chroma))
-                } else {
-                    let g = Linear::new(Point::new(0.0, 0.0), Point::new(1000.0, 1000.0))
-                        .add_stops([
-                            ColorStop {
-                                offset: 0.0,
-                                color: themed_color(theme, edge.from_hue, edge.from_chroma),
-                            },
-                            ColorStop {
-                                offset: 1.0,
-                                color: themed_color(theme, edge.to_hue, edge.to_chroma),
-                            },
-                        ]);
-                    geometry::Style::Gradient(g.into())
-                };
+                let from_color = themed_color(theme, edge.from_hue, edge.from_chroma);
+                let to_color = themed_color(theme, edge.to_hue, edge.to_chroma);
+                let style = edge_stroke_style(*from_pos, *to_pos, from_color, to_color);
 
                 let dx = ((to_pos.x - from_pos.x).abs() * 0.6).clamp(45.0, 160.0);
                 frame.stroke(
@@ -1102,14 +1089,27 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
                         ..Default::default()
                     },
                 );
-                frame.fill_rectangle(
-                    Point::new(
-                        (from_pos.x + to_pos.x) / 2.0 - 2.5,
-                        (from_pos.y + to_pos.y) / 2.0 - 2.5,
-                    ),
-                    Size::new(5.0, 5.0),
-                    themed_color(theme, edge.from_hue, edge.from_chroma),
-                );
+
+                let mid_x = (from_pos.x + to_pos.x) / 2.0;
+                let mid_y = (from_pos.y + to_pos.y) / 2.0;
+                if from_color == to_color {
+                    frame.fill_rectangle(
+                        Point::new(mid_x - 2.5, mid_y - 2.5),
+                        Size::new(5.0, 5.0),
+                        from_color,
+                    );
+                } else {
+                    frame.fill_rectangle(
+                        Point::new(mid_x - 2.5, mid_y - 2.5),
+                        Size::new(2.5, 5.0),
+                        from_color,
+                    );
+                    frame.fill_rectangle(
+                        Point::new(mid_x, mid_y - 2.5),
+                        Size::new(2.5, 5.0),
+                        to_color,
+                    );
+                }
             }
         }
 
@@ -1192,9 +1192,26 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
         {
             let snapped = self.find_snap_slot(state, *resolved_source, cursor_pos);
             let end_pos = snapped.map_or(cursor_pos, |(_, pos)| pos);
-            let (from_pos, to_pos) = match resolved_source {
-                GraphSlotId::Output(_) => (*start_pos, end_pos),
-                GraphSlotId::Input(_) => (end_pos, *start_pos),
+            let source_color = themed_color(theme, *hue, *chroma);
+            let snapped_color = snapped.and_then(|(snapped_id, _)| {
+                self.graph
+                    .slots
+                    .get(&snapped_id)
+                    .map(|slot| themed_color(theme, slot.hue, slot.chroma))
+            });
+            let (from_pos, to_pos, from_color, to_color) = match resolved_source {
+                GraphSlotId::Output(_) => (
+                    *start_pos,
+                    end_pos,
+                    source_color,
+                    snapped_color.unwrap_or(source_color),
+                ),
+                GraphSlotId::Input(_) => (
+                    end_pos,
+                    *start_pos,
+                    snapped_color.unwrap_or(source_color),
+                    source_color,
+                ),
             };
 
             let mut frame = Frame::with_bounds(renderer, graph_viewport);
@@ -1209,19 +1226,14 @@ impl<'a> Widget<GraphEditorEvent, GraphTheme, GraphRenderer> for GraphEditorView
                     );
                 }),
                 Stroke {
-                    style: themed_color(theme, *hue, *chroma).into(),
+                    style: edge_stroke_style(from_pos, to_pos, from_color, to_color),
                     width: 2.0,
                     ..Default::default()
                 },
             );
 
-            if let Some((snapped_id, snapped_pos)) = snapped {
-                let highlight_color = self
-                    .graph
-                    .slots
-                    .get(&snapped_id)
-                    .map(|slot| themed_color(theme, slot.hue, slot.chroma))
-                    .unwrap_or_else(|| themed_color(theme, *hue, *chroma));
+            if let Some((_, snapped_pos)) = snapped {
+                let highlight_color = snapped_color.unwrap_or(source_color);
                 let highlight_size = 13.0;
                 frame.stroke(
                     &geometry::Path::rectangle(
@@ -1670,6 +1682,29 @@ pub fn themed_color(theme: &GraphTheme, hue: f32, chroma: f32) -> Color {
         g: rgb.g.clamp(0.0, 1.0),
         b: rgb.b.clamp(0.0, 1.0),
         a: 1.0,
+    }
+}
+
+fn edge_stroke_style(
+    from_pos: Point,
+    to_pos: Point,
+    from_color: Color,
+    to_color: Color,
+) -> geometry::Style {
+    if from_color == to_color || from_pos == to_pos {
+        geometry::Style::Solid(from_color)
+    } else {
+        let gradient = Linear::new(from_pos, to_pos).add_stops([
+            ColorStop {
+                offset: 0.0,
+                color: from_color,
+            },
+            ColorStop {
+                offset: 1.0,
+                color: to_color,
+            },
+        ]);
+        geometry::Style::Gradient(gradient.into())
     }
 }
 
