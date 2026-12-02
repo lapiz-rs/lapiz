@@ -3935,6 +3935,7 @@ dependencies = [
  "lapiz_image",
  "lapiz_render",
  "lapiz_runtime",
+ "lapiz_utils",
  "lapiz_widgets",
  "rust-embed",
  "serde",

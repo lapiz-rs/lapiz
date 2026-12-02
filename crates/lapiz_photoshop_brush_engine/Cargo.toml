@@ -20,6 +20,7 @@ lapiz_i18n.workspace = true
 lapiz_image.workspace = true
 lapiz_render.workspace = true
 lapiz_runtime.workspace = true
+lapiz_utils.workspace = true
 lapiz_widgets.workspace = true
 rust-embed.workspace = true
 serde.workspace = true
