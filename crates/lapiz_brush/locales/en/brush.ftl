@@ -47,6 +47,7 @@ pixel_position_node = Pixel Position
 selection_mask_node = Selection Mask
 stroke_bounds_node = Stroke Bounds
 stroke_distance_node = Stroke Distance
+in_selection = In Selection
 altitude = Altitude
 anchor = Anchor
 angle = Angle

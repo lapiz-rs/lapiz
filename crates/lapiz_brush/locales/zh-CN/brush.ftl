@@ -47,6 +47,7 @@ pixel_position_node = 像素位置
 selection_mask_node = 选区遮罩
 stroke_bounds_node = 笔迹边界
 stroke_distance_node = 笔迹距离
+in_selection = 选区内
 altitude = 高度角
 anchor = 锚点
 angle = 角度

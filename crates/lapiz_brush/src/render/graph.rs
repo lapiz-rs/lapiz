@@ -24,7 +24,7 @@ use lapiz_effect::{
                 compound::{ColorMetadata, ColorType, RectMetadata, RectType},
                 handle::LayerType,
                 layer_load_ident,
-                primitive::{F32Metadata, F32Type, I32Type, U32Type},
+                primitive::{BoolType, F32Metadata, F32Type, I32Type, U32Type},
                 vector::{ComponentMetadata, Vec2FType},
             },
         },
@@ -306,7 +306,10 @@ impl StatelessCommonGraphNode for PenTiltNode {
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!("let {} = {BRUSH_SAMPLE_BUILTIN}.tilt;\n", ctx.get_output(0)?))
+        Ok(format!(
+            "let {} = {BRUSH_SAMPLE_BUILTIN}.tilt;\n",
+            ctx.get_output(0)?
+        ))
     }
 }
 
@@ -910,6 +913,7 @@ impl GraphNode for BlendWithInputNode {
                 1.0,
                 F32Metadata::zero_to_one(),
             ),
+            GraphDefaultInputSlot::new::<BoolType>("in_selection".into(), true, ()),
         ]
     }
 
@@ -960,9 +964,18 @@ impl GraphNode for BlendWithInputNode {
     ) -> Result<String, GraphNodeCodeGenError> {
         let color = ctx.get_input(0)?;
         let opacity = ctx.get_input(1)?;
+        let in_selection = ctx.get_input(2)?;
         let output = ctx.get_output(0)?;
+
+        let color_with_opacity = ctx.ident_generator.next_output();
+        let selection_opacity = ctx.ident_generator.next_output();
+        let load_selection = Ident::new(layer_load_ident(SELECTION_BUILTIN));
         Ok(format!(
-            "let {output} = image::blend_modes::{}(vec4f({color}.rgb, {color}.a * {opacity}), main_accumulate_load(dispatch_index));\n",
+            "
+            let {selection_opacity} = select(1.0, {load_selection}(vec2f(dispatch_index)), {in_selection});
+            let {color_with_opacity} = vec4f({color}.rgb, {color}.a * {opacity} * {selection_opacity});
+            let {output} = image::blend_modes::{}({color_with_opacity}, main_accumulate_load(dispatch_index));
+            ",
             state.blend_mode.shader_func(),
         ))
     }
