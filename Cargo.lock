@@ -3704,6 +3704,58 @@ dependencies = [
 ]
 
 [[package]]
+name = "lapiz_headless_filter"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bevy_math",
+ "clap",
+ "glam 0.30.10",
+ "image",
+ "lapiz_assets",
+ "lapiz_dirs",
+ "lapiz_effect",
+ "lapiz_filter",
+ "lapiz_image",
+ "lapiz_render",
+ "lapiz_runtime",
+ "log",
+ "smol",
+ "tracing-subscriber",
+ "uuid",
+ "wgpu",
+]
+
+[[package]]
+name = "lapiz_headless_painter"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bevy_math",
+ "clap",
+ "glam 0.30.10",
+ "image",
+ "lapiz_abr_bridge",
+ "lapiz_assets",
+ "lapiz_brush",
+ "lapiz_canvas",
+ "lapiz_dirs",
+ "lapiz_effect",
+ "lapiz_image",
+ "lapiz_photoshop_brush_engine",
+ "lapiz_render",
+ "lapiz_runtime",
+ "log",
+ "serde",
+ "serde_json",
+ "smol",
+ "tempfile",
+ "tracing-subscriber",
+ "uuid",
+ "wgpu",
+]
+
+[[package]]
 name = "lapiz_i18n"
 version = "0.1.0"
 dependencies = [

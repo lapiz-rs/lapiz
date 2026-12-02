@@ -210,15 +210,43 @@ pub async fn create_stroke_preview_on_target_with(
     device: &Device,
     queue: &Queue,
     canvas_resources: &CanvasResources,
-    mut target_layer: DynamicLayerStorage,
+    target_layer: DynamicLayerStorage,
 ) -> Result<Texture> {
-    ensure!(
-        samples.len() >= 2,
-        "stroke preview requires at least two samples"
-    );
     ensure!(
         width > 0 && height > 0,
         "stroke preview dimensions must be non-zero"
+    );
+
+    let result = render_stroke_on_target_with(
+        brush,
+        samples,
+        device,
+        queue,
+        canvas_resources,
+        target_layer,
+    )
+    .await?;
+
+    Ok(map_result_texture(
+        device.clone(),
+        queue.clone(),
+        width,
+        height,
+        result,
+    ))
+}
+
+pub async fn render_stroke_on_target_with(
+    brush: &BrushPresetInstance,
+    samples: &[RawPenInput],
+    device: &Device,
+    queue: &Queue,
+    canvas_resources: &CanvasResources,
+    mut target_layer: DynamicLayerStorage,
+) -> Result<DynamicLayerStorage> {
+    ensure!(
+        samples.len() >= 2,
+        "stroke preview requires at least two samples"
     );
 
     let mut selection_layer = DynamicLayerStorage::new(
@@ -283,8 +311,6 @@ pub async fn create_stroke_preview_on_target_with(
     }
 
     let final_result = renderer.end();
-    let device = device.clone();
-    let queue = queue.clone();
 
     if let Some(mut stream) = into_stream(worker) {
         while stream.next().await.is_some() {}
@@ -294,8 +320,8 @@ pub async fn create_stroke_preview_on_target_with(
     let Some(Action::Output(result)) = stream.next().await else {
         bail!("stroke preview renderer did not produce an output");
     };
-    let texture = map_result_texture(device.clone(), queue.clone(), width, height, result);
-    Ok(texture)
+
+    Ok(result)
 }
 
 fn map_result_texture(

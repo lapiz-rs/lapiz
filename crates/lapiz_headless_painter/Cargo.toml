@@ -1,0 +1,37 @@
+[package]
+name = "lapiz_headless_painter"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bevy_math.workspace = true
+clap.workspace = true
+glam.workspace = true
+image.workspace = true
+lapiz_abr_bridge.workspace = true
+lapiz_assets.workspace = true
+lapiz_brush.workspace = true
+lapiz_canvas.workspace = true
+lapiz_dirs.workspace = true
+lapiz_effect.workspace = true
+lapiz_image.workspace = true
+lapiz_photoshop_brush_engine.workspace = true
+lapiz_render.workspace = true
+lapiz_runtime.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+smol.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+wgpu.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

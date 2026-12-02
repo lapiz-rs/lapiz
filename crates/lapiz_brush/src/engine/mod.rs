@@ -279,6 +279,14 @@ impl BrushEngineRegistry {
             .context("Brush engine not found")
     }
 
+    pub fn find_by_asset_type(&self, asset_type: &str) -> Result<&dyn BrushEngineFactory> {
+        self.factories
+            .values()
+            .find(|factory| factory.brush_asset_type() == asset_type)
+            .map(|factory| factory.as_ref())
+            .with_context(|| format!("No brush engine registered for asset type '{asset_type}'"))
+    }
+
     pub fn brush_asset_types(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.factories
             .values()

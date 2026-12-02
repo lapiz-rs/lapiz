@@ -24,6 +24,8 @@ members = [
     "crates/lapiz_eye_dropper",
     "crates/lapiz_file_dialog/",
     "crates/lapiz_filter",
+    "crates/lapiz_headless_filter",
+    "crates/lapiz_headless_painter",
     "crates/lapiz_i18n",
     "crates/lapiz_image",
     "crates/lapiz_image_exporter",
