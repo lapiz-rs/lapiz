@@ -204,7 +204,7 @@ impl MainView {
 
         let filter_title = t!("menu_filter");
         if let Some(filter_menu) = menu_bar.get_menu_mut(&filter_title) {
-            *filter_menu = self.filter_menu.build_menu();
+            *filter_menu = self.filter_menu.build_menu(collection);
         }
 
         let window_title = t!("menu_window");
@@ -515,14 +515,21 @@ impl WindowView for MainView {
                             .global::<GlobalActionBindings>()
                             .collection()
                             .get_action_id(shortcut)
-                            && let Some(action_func) = globals
+                        {
+                            if let Some(filter_id) = action.filter_preset_id() {
+                                log::info!("Opening filter preset: {filter_id}");
+                                FilterPanel::open_with_filter(filter_id.into_typed(), globals);
+                                return Task::none();
+                            }
+                            if let Some(action_func) = globals
                                 .global_mut::<ActionFunctionRegistry>()
                                 .get(action.clone())
-                        {
-                            log::info!("Triggering action: {}", action.0);
-                            return action_func.trigger(globals).map(move |message| {
-                                MainViewMessage::ActionMessage(action.clone(), message)
-                            });
+                            {
+                                log::info!("Triggering action: {}", action.0);
+                                return action_func.trigger(globals).map(move |message| {
+                                    MainViewMessage::ActionMessage(action.clone(), message)
+                                });
+                            }
                         }
 
                         self.switch_tool_keys(globals, true)
@@ -592,7 +599,10 @@ impl WindowView for MainView {
                 Task::none()
             }
             MainViewMessage::TriggerAction(action_id) => {
-                if let Some(action_func) = globals
+                if let Some(filter_id) = action_id.filter_preset_id() {
+                    FilterPanel::open_with_filter(filter_id.into_typed(), globals);
+                    Task::none()
+                } else if let Some(action_func) = globals
                     .global_mut::<ActionFunctionRegistry>()
                     .get(action_id.clone())
                 {

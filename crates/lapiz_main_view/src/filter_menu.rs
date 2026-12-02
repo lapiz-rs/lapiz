@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
+use lapiz_actions::{ActionId, manifest::ActionCollection};
 use lapiz_assets::{
     asset::{Asset as _, AssetId},
     index_db::UntypedAssetFilter,
@@ -157,32 +158,47 @@ impl FilterMenuTree {
         Self { tags, untagged }
     }
 
-    pub(crate) fn build_menu(&self) -> Menu<'static, MenuBarMessage> {
-        fn build_tag_submenu(group: &FilterTagGroup) -> Menu<'static, MenuBarMessage> {
+    pub(crate) fn build_menu(
+        &self,
+        collection: &ActionCollection,
+    ) -> Menu<'static, MenuBarMessage> {
+        fn add_filter_item(
+            menu: Menu<'static, MenuBarMessage>,
+            filter: &FilterMenuEntry,
+            collection: &ActionCollection,
+        ) -> Menu<'static, MenuBarMessage> {
+            let action_id = ActionId::for_filter_preset(filter.id.into_untyped());
+            let shortcut = collection
+                .shortcut_for(&action_id)
+                .map(|shortcut| shortcut.to_string());
+            menu.item(
+                filter.name.clone(),
+                shortcut.as_deref(),
+                MenuBarMessage::OpenFilter(filter.id),
+            )
+        }
+
+        fn build_tag_submenu(
+            group: &FilterTagGroup,
+            collection: &ActionCollection,
+        ) -> Menu<'static, MenuBarMessage> {
             let mut submenu = menu().min_width(220.0);
             for child in &group.children {
-                submenu = submenu.submenu(child.name.clone(), build_tag_submenu(child));
+                submenu = submenu.submenu(child.name.clone(), build_tag_submenu(child, collection));
             }
             for filter in &group.filters {
-                submenu = submenu.item(
-                    filter.name.clone(),
-                    None,
-                    MenuBarMessage::OpenFilter(filter.id),
-                );
+                submenu = add_filter_item(submenu, filter, collection);
             }
             submenu
         }
 
         let mut filter_menu = menu().min_width(236.0);
         for group in &self.tags {
-            filter_menu = filter_menu.submenu(group.name.clone(), build_tag_submenu(group));
+            filter_menu =
+                filter_menu.submenu(group.name.clone(), build_tag_submenu(group, collection));
         }
         for filter in &self.untagged {
-            filter_menu = filter_menu.item(
-                filter.name.clone(),
-                None,
-                MenuBarMessage::OpenFilter(filter.id),
-            );
+            filter_menu = add_filter_item(filter_menu, filter, collection);
         }
         filter_menu
     }

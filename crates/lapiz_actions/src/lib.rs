@@ -1,6 +1,7 @@
 use std::{any::Any, collections::HashMap, sync::Arc};
 
 use iced_runtime::Task;
+use lapiz_assets::asset::UntypedAssetId;
 use lapiz_runtime::{
     Runtime,
     global::{Global, Globals},
@@ -9,6 +10,7 @@ use lapiz_runtime::{
 use lapiz_utils::wrapper;
 use parse_display::Display;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::{
     about::{DebugManualPanicAction, GenerateReportAction, OpenAboutAction},
@@ -40,6 +42,21 @@ wrapper! {
     /// Unique identifier for a registered [`ActionFunction`].
     #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Display)]
     pub ActionId : Arc<str>
+}
+
+const FILTER_PRESET_ACTION_PREFIX: &str = "filter_preset:";
+
+impl ActionId {
+    /// Constructs the canonical [`ActionId`] for triggering a filter preset by asset ID.
+    pub fn for_filter_preset(id: UntypedAssetId) -> Self {
+        Self::new(format!("{FILTER_PRESET_ACTION_PREFIX}{id}").into())
+    }
+
+    /// Parses the underlying filter preset asset ID if this action targets a filter preset.
+    pub fn filter_preset_id(&self) -> Option<UntypedAssetId> {
+        let raw = self.0.strip_prefix(FILTER_PRESET_ACTION_PREFIX)?;
+        raw.parse::<Uuid>().ok().map(UntypedAssetId::new)
+    }
 }
 
 /// Plugin that initializes the [`ActionFunctionRegistry`] and registers built-in application actions.
@@ -176,5 +193,27 @@ impl ActionFunctionRegistry {
 
     pub fn get(&self, action_id: ActionId) -> Option<Arc<dyn ErasedActionFunction>> {
         self.functions.get(&action_id).cloned()
+    }
+
+    pub fn action_ids(&self) -> impl Iterator<Item = &ActionId> {
+        self.functions.keys()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filter_preset_action_id_round_trips() {
+        let asset_id = UntypedAssetId::new(Uuid::from_u128(42));
+        let action_id = ActionId::for_filter_preset(asset_id);
+
+        assert_eq!(action_id.filter_preset_id(), Some(asset_id));
+        assert_eq!(ActionId::new("undo_action".into()).filter_preset_id(), None);
+        assert_eq!(
+            ActionId::new("filter_preset:not-a-uuid".into()).filter_preset_id(),
+            None
+        );
     }
 }
