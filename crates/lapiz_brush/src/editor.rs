@@ -214,12 +214,10 @@ impl WindowView for BrushEditor {
         let view = match self.selected.as_ref() {
             Some(selected) => {
                 let session = selected.session;
-                Element::from(
-                    selected
-                        .engine
-                        .editor_view(globals)
-                        .map(move |message| BrushEditorMessage::EngineMessage { session, message }),
-                )
+                selected
+                    .engine
+                    .editor_view(globals)
+                    .map(move |message| BrushEditorMessage::EngineMessage { session, message })
             }
             None => row![label(t!("select_a_brush")).muted(), label("")]
                 .gap(8.0)
