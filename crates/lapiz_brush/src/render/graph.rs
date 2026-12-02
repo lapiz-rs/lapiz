@@ -1331,9 +1331,9 @@ impl StatelessCommonGraphNode for EllipticalMaskNode {
         let mask = ctx.ident_generator.next_output();
         Ok(format!(
             "let {mask} = elliptical_mask(vec2f(dispatch_index), {}, {}, {});\nlet {} = {mask}.value;\nlet {} = {mask}.bounds;\n",
+            ctx.get_input(0)?,
             ctx.get_input(1)?,
             ctx.get_input(2)?,
-            ctx.get_input(3)?,
             ctx.get_output(0)?,
             ctx.get_output(1)?
         ))
