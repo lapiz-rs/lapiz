@@ -49,7 +49,6 @@ pub enum BrushEditorMessage {
     NewBrushNameChanged(String),
     ConfirmNewBrush,
     CancelNewBrush,
-    SaveBrush,
     AssetEvent(AssetEvent),
     EngineMessage {
         session: BrushEngineSessionId,
@@ -215,23 +214,14 @@ impl WindowView for BrushEditor {
         let view = match self.selected.as_ref() {
             Some(selected) => {
                 let session = selected.session;
-                column![
-                    selected
-                        .engine
-                        .editor_view(globals)
-                        .map(move |message| BrushEditorMessage::EngineMessage { session, message }),
-                    button(label(if selected.engine.editor_dirty() {
-                        t!("save_dirty")
-                    } else {
-                        t!("save")
-                    }))
-                    .width(Length::Fill)
-                    .on_press(BrushEditorMessage::SaveBrush)
-                ]
-                .width(Length::Fill)
-                .gap(8)
+                selected
+                    .engine
+                    .editor_view(globals)
+                    .map(move |message| BrushEditorMessage::EngineMessage { session, message })
             }
-            None => row![label(t!("select_a_brush")).muted(), label("")].gap(8.0),
+            None => row![label(t!("select_a_brush")).muted(), label("")]
+                .gap(8.0)
+                .into(),
         };
 
         panel(column![
@@ -297,17 +287,6 @@ impl WindowView for BrushEditor {
                 };
                 let task = selected.engine.editor_update(message, globals);
                 task.map(move |message| BrushEditorMessage::EngineMessage { session, message })
-            }
-            BrushEditorMessage::SaveBrush => {
-                let Some(selected) = self.selected.as_mut() else {
-                    return Task::none();
-                };
-
-                if selected.engine.editor_dirty() {
-                    selected.engine.editor_save(globals).log_err();
-                }
-
-                Task::none()
             }
             BrushEditorMessage::WindowUnfocused(window) => {
                 let current_brush = globals

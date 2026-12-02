@@ -23,7 +23,8 @@ use lapiz_effect::{
 use lapiz_i18n::t;
 use lapiz_image::texel::TexelType;
 use lapiz_runtime::{Renderer, global::Globals};
-use lapiz_widgets::{column, component::component, label, panel, row, tab_bar, text_input};
+use lapiz_utils::log_err::LogErr as _;
+use lapiz_widgets::{button, column, component::component, label, panel, row, tab_bar, text_input};
 use uuid::Uuid;
 
 use crate::{
@@ -105,6 +106,7 @@ pub enum LapizBrushEngineMessage {
     SelectEffectSlot(BrushEffectSlot),
     Effect(EffectEditorMessage),
     Parameters(ParametersEditorMessage),
+    Save,
 }
 
 impl BrushEngine for LapizBrushEngine {
@@ -211,7 +213,7 @@ impl BrushEngine for LapizBrushEngine {
     fn editor_update(
         &mut self,
         message: Self::Message,
-        _globals: &mut Globals,
+        globals: &mut Globals,
     ) -> Task<Self::Message> {
         match message {
             LapizBrushEngineMessage::BrushNameChanged(name) => {
@@ -237,6 +239,7 @@ impl BrushEngine for LapizBrushEngine {
                 );
                 effect_mut(&mut self.selected.instance, self.active_slot)
                     .update(message, self.selected.resources.get(self.active_slot));
+                self.dirty = true;
                 if affects_preview {
                     self.preview_revision = self.preview_revision.wrapping_add(1);
                 }
@@ -249,27 +252,11 @@ impl BrushEngine for LapizBrushEngine {
                     self.preview_revision = self.preview_revision.wrapping_add(1);
                 }
             }
+            LapizBrushEngineMessage::Save => {
+                self.save(globals).log_err();
+            }
         }
         Task::none()
-    }
-
-    fn editor_dirty(&self) -> bool {
-        self.dirty
-    }
-
-    fn editor_save(&mut self, globals: &Globals) -> Result<()> {
-        let asset_id = self
-            .selected
-            .instance
-            .asset_id()
-            .context("Brush has no asset ID")?;
-        let preset = self.compile_brush(globals)?;
-        let assets = globals.assets();
-        let handle = assets.handle(asset_id.into_typed())?;
-        handle.update(preset)?;
-        handle.write()?;
-        self.dirty = false;
-        Ok(())
     }
 }
 
@@ -282,6 +269,13 @@ impl LapizBrushEngine {
             text_input("", &self.name_buffer)
                 .on_input(LapizBrushEngineMessage::BrushNameChanged)
                 .width(Length::Fill),
+            button(label(if self.dirty {
+                t!("save_dirty")
+            } else {
+                t!("save")
+            }))
+            .primary()
+            .on_press_maybe(self.dirty.then_some(LapizBrushEngineMessage::Save))
         ]
         .gap(6.0)
         .height(Length::Shrink);
@@ -354,6 +348,25 @@ impl LapizBrushEngine {
             .width(Length::Fill)
             .height(168)
             .into()
+    }
+
+    fn save(&mut self, globals: &Globals) -> Result<()> {
+        if !self.dirty {
+            return Ok(());
+        }
+
+        let asset_id = self
+            .selected
+            .instance
+            .asset_id()
+            .context("Brush has no asset ID")?;
+        let preset = self.compile_brush(globals)?;
+        let assets = globals.assets();
+        let handle = assets.handle(asset_id.into_typed())?;
+        handle.update(preset)?;
+        handle.write()?;
+        self.dirty = false;
+        Ok(())
     }
 }
 

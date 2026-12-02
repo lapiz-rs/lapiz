@@ -9,6 +9,7 @@ use lapiz_brush::{
 };
 use lapiz_i18n::t;
 use lapiz_runtime::{Renderer, global::Globals};
+use lapiz_utils::log_err::LogErr as _;
 use lapiz_widgets::{button, column, flex::Flex, label, panel, row, scrollable, text_input};
 
 use crate::{
@@ -33,6 +34,22 @@ impl PhotoshopBrushEngine {
             .height(200)
             .into()
     }
+
+    fn save(&mut self, globals: &Globals) -> Result<()> {
+        if !self.dirty {
+            return Ok(());
+        }
+
+        let asset_id = self
+            .asset_id
+            .context("Cannot save brush without asset ID")?;
+        let assets = globals.assets();
+        let handle = assets.handle(asset_id)?;
+        handle.update(self.brush.clone())?;
+        handle.write()?;
+        self.dirty = false;
+        Ok(())
+    }
 }
 
 type EditorElement<'a> = Element<'a, PhotoshopBrushEngineMessage, Theme, Renderer>;
@@ -51,6 +68,7 @@ pub enum PhotoshopBrushEngineMessage {
     ToggleSection(Section, bool),
     NameChanged(String),
     Edit(Box<dyn FnOnce(&mut PhotoshopBrushPreset) + Send>),
+    Save,
 }
 
 impl BrushEngine for PhotoshopBrushEngine {
@@ -116,7 +134,17 @@ impl BrushEngine for PhotoshopBrushEngine {
                 .width(Length::Fill),
         )
         .map(PhotoshopBrushEngineMessage::NameChanged);
-        let toolbar = row![name_input].gap(8.0);
+        let toolbar = row![
+            name_input,
+            button(label(if self.dirty {
+                t!("save_dirty")
+            } else {
+                t!("save")
+            }))
+            .on_press_maybe(self.dirty.then_some(PhotoshopBrushEngineMessage::Save))
+            .primary()
+        ]
+        .gap(8.0);
 
         let sections = Section::ALL.into_iter().map(|section| {
             let toggle = controls::section_toggle(section, &self.brush);
@@ -161,7 +189,7 @@ impl BrushEngine for PhotoshopBrushEngine {
     fn editor_update(
         &mut self,
         message: Self::Message,
-        _globals: &mut Globals,
+        globals: &mut Globals,
     ) -> Task<Self::Message> {
         match message {
             PhotoshopBrushEngineMessage::SelectSection(section) => self.section = section,
@@ -183,23 +211,10 @@ impl BrushEngine for PhotoshopBrushEngine {
                 self.status = None;
                 self.revision = self.revision.wrapping_add(1);
             }
+            PhotoshopBrushEngineMessage::Save => {
+                self.save(globals).log_err();
+            }
         }
         Task::none()
-    }
-
-    fn editor_dirty(&self) -> bool {
-        self.dirty
-    }
-
-    fn editor_save(&mut self, globals: &Globals) -> Result<()> {
-        let asset_id = self
-            .asset_id
-            .context("Cannot save brush without asset ID")?;
-        let assets = globals.assets();
-        let handle = assets.handle(asset_id)?;
-        handle.update(self.brush.clone())?;
-        handle.write()?;
-        self.dirty = false;
-        Ok(())
     }
 }
