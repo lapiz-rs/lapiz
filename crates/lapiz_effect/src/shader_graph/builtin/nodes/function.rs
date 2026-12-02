@@ -242,7 +242,7 @@ impl GraphNode for GraphFunctionNode {
     fn generate_code(
         &self,
         state: &Self::State,
-        ctx: GraphNodeCodeGenContext<'_>,
+        mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         let Some(graph) = state.cached_graph.as_ref() else {
             return Ok(Default::default());
@@ -260,14 +260,16 @@ impl GraphNode for GraphFunctionNode {
             "function_{}",
             UNIQUE_COUNTER.fetch_add(1, Ordering::Relaxed)
         );
-        let (output_idents, _, code, _) = graph
+        let compiled = graph
             .compile(input_idents, GraphVarIdentGenerator::new(suffix))
             .map_err(|e| GraphNodeCodeGenError::Custom(e.into()))?;
 
-        for (slot_id, output_ident) in ctx.outputs.iter().zip(output_idents) {
+        ctx.literal_bindings.extend(compiled.literal_bindings);
+
+        for (slot_id, output_ident) in ctx.outputs.iter().zip(compiled.output_idents) {
             ctx.output_slot_idents.insert(*slot_id, output_ident);
         }
 
-        Ok(code)
+        Ok(compiled.code)
     }
 }

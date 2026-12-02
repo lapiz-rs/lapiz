@@ -10,6 +10,6 @@ fn elliptical_mask(pixel: vec2f, center: vec2f, radii: vec2f, rotation: f32) -> 
     let distance = render::math::sdf_ellipse(rotated, vec2f(0.0), radii);
     return BrushMask(
         render::math::Rect(center - extent, center + extent),
-        smoothstep(1.0, 0.0, distance),
+        1.0 - smoothstep(0.0, 1.0, distance),
     );
 }

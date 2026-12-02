@@ -34,7 +34,7 @@ use crate::{
             GraphDefaultOutputSlot, GraphInputSlotData, GraphInputSlotId, GraphOutputSlotData,
             GraphOutputSlotId, GraphSlots,
         },
-        variable::{GraphLiteralValue, GraphVariable},
+        variable::{GraphLiteral, GraphLiteralValue, GraphVariable},
     },
 };
 
@@ -900,12 +900,14 @@ pub struct GraphNodeCodeGenContext<'a> {
     pub outputs: &'a [GraphOutputSlotId],
     pub graph_slots: &'a GraphSlots,
     pub output_slot_idents: &'a mut HashMap<GraphOutputSlotId, Expression>,
+    pub literal_bindings: &'a mut Vec<(String, GraphLiteral)>,
+    pub literal_binding_idents: &'a mut HashMap<GraphInputSlotId, Ident>,
     pub ident_generator: &'a mut GraphVarIdentGenerator,
     pub resources: &'a GraphResources,
 }
 
 impl GraphNodeCodeGenContext<'_> {
-    pub fn get_input(&self, index: usize) -> Result<Expression, GraphNodeCodeGenError> {
+    pub fn get_input(&mut self, index: usize) -> Result<Expression, GraphNodeCodeGenError> {
         let slot_id = self
             .inputs
             .get(index)
@@ -915,10 +917,21 @@ impl GraphNodeCodeGenContext<'_> {
             .get_input(slot_id)
             .ok_or(GraphNodeCodeGenError::MissingInputSlot)?;
         let Some(connected) = slot.connected else {
-            return slot
-                .data
-                .to_code()
-                .ok_or(GraphNodeCodeGenError::LiteralToCodeFailed);
+            if let Some(expr) = slot.data.to_code() {
+                return Ok(expr);
+            }
+
+            let ident = match self.literal_binding_idents.entry(*slot_id) {
+                Entry::Occupied(entry) => entry.get().clone(),
+                Entry::Vacant(entry) => {
+                    let name = self.ident_generator.next_literal_binding();
+                    let ident = Ident::new(name.clone());
+                    self.literal_bindings.push((name, slot.data.clone()));
+                    entry.insert(ident.clone());
+                    ident
+                }
+            };
+            return Ok(ident.into());
         };
         let output_slot = self
             .graph_slots

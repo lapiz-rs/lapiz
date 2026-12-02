@@ -353,6 +353,7 @@ impl BrushPresetInstance {
             main_types,
             main_inputs,
             device,
+            queue,
         )?;
 
         let postprocess_types =
@@ -424,6 +425,8 @@ impl BrushPresetInstance {
             .map(|slot| slot.ty.clone())
             .with_context(|| format!("Brush spacing effect has no '{SPACING_OUTPUT}' output"))?;
 
+        let compiled = graph.compile(Vec::new(), GraphVarIdentGenerator::default())?;
+
         let mut declarations = String::new();
         let mut layouts = Vec::new();
         let mut binding = 0;
@@ -461,9 +464,21 @@ impl BrushPresetInstance {
             declarations = shader;
             parameters.push(parameter.value.clone());
         }
+        for (name, literal) in compiled.literal_bindings {
+            let (next, entries, shader) = literal.ty().push_shader_layout(
+                &name,
+                GraphShaderStage::Input,
+                SPACING_RESOURCE_GROUP,
+                binding,
+                DynamicBindGroupLayoutEntries::new(ShaderStages::COMPUTE),
+                declarations,
+            )?;
+            binding = next;
+            layouts.extend(entries.to_vec());
+            declarations = shader;
+            parameters.push(literal);
+        }
 
-        let (_, _, code, extra_shader_body) =
-            graph.compile(Vec::new(), GraphVarIdentGenerator::default())?;
         let output = pass_output_ident(spacing_port);
         let output_ty = spacing_ty.wgsl_variable_type_name().with_context(|| {
             format!(
@@ -471,12 +486,16 @@ impl BrushPresetInstance {
                 spacing_ty.id().id
             )
         })?;
-        let body = format!("var {output}: {output_ty};\n{code}return {output};\n");
+        let body = format!(
+            "var {output}: {output_ty};\n{}return {output};\n",
+            compiled.code
+        );
         let mut shader = include_str!("render/brush_sample.wesl")
             .replace("//CODEGENFLAG_COMPUTED_GRAPH_REQUIRED_SPACING", &body)
             .replace("//CODEGENFLAG_INJECTED_RESOURCES", &declarations);
 
-        for body in extra_shader_body
+        for body in compiled
+            .extra_shader_bodies
             .into_iter()
             .collect::<BTreeMap<_, _>>()
             .into_values()

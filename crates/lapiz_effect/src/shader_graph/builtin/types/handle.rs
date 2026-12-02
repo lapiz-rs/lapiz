@@ -18,7 +18,7 @@ use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
     bind_group_layout_entries::{DynamicBindGroupLayoutEntries, binding_types},
     readback::{create_readback_buffer_and_schedule_copy_buffer, readback_buffer_on_submit_async},
-    texture::{GpuImage, Image, thumbnail::ImageThumbnail},
+    texture::{Image, thumbnail::ImageThumbnail},
     util::DevicePollExt as _,
 };
 use lapiz_widgets::{combo_box::ComboBox, flex::Flex, label, row, space};
@@ -37,7 +37,8 @@ use wesl_quote::{quote_declaration, quote_expression, quote_statement};
 use wgpu::{
     Buffer, BufferDescriptor, BufferUsages, CommandEncoderDescriptor, Device, Extent3d, Queue,
     TextureDescriptor, TextureDimension, TextureUsages, TextureViewDescriptor,
-    TextureViewDimension, util::DeviceExt as _,
+    TextureViewDimension,
+    util::{DeviceExt as _, TextureDataOrder},
 };
 
 use crate::{
@@ -177,12 +178,31 @@ impl GraphValueType for TextureType {
         device: &Device,
         queue: &Queue,
     ) -> Result<Self::PreparedShaderType> {
-        // TODO Validate texture format matches current type declaration.
-        //      We should prevent dismatch at UI level?
         if let Some(handle) = &data.texture {
             let image = handle.get().context("texture asset is not loaded")?;
-            let gpu = GpuImage::from_asset(device, queue, &image, TextureUsages::TEXTURE_BINDING);
-            return Ok(gpu.texture.create_view(&TextureViewDescriptor::default()));
+            let width = image.image.width();
+            let height = image.image.height();
+            let bytes = self.texel_type.convert_image_to_wgpu(image.image.clone());
+            let texture = device.create_texture_with_data(
+                queue,
+                &TextureDescriptor {
+                    label: Some("graph input texture"),
+                    size: Extent3d {
+                        width,
+                        height,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: TextureDimension::D2,
+                    format: self.texel_type.wgpu_format(),
+                    usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+                    view_formats: &[],
+                },
+                TextureDataOrder::LayerMajor,
+                &bytes,
+            );
+            return Ok(texture.create_view(&TextureViewDescriptor::default()));
         }
         // The NULL reference still binds an empty placeholder.
         let texture = device.create_texture(&TextureDescriptor {
@@ -441,7 +461,7 @@ impl GraphValueType for LayerType {
         &self,
         output_name: &str,
         base_index: usize,
-        ctx: &GraphNodeCodeGenContext,
+        ctx: &mut GraphNodeCodeGenContext,
     ) -> Result<String> {
         let color = ctx.get_input(base_index)?;
         let bounds = ctx.get_input(base_index + 1)?;
@@ -896,7 +916,7 @@ impl GraphValueType for ArrayType {
         &self,
         output_name: &str,
         base_index: usize,
-        ctx: &GraphNodeCodeGenContext,
+        ctx: &mut GraphNodeCodeGenContext,
     ) -> Result<String> {
         let index = ctx.get_input(base_index)?;
         let value = self

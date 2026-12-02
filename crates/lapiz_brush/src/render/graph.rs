@@ -22,9 +22,9 @@ use lapiz_effect::{
             nodes::pass_io::PassInputNode,
             types::{
                 compound::{ColorMetadata, ColorType, RectMetadata, RectType},
-                handle::LayerType,
+                handle::{LayerType, TextureReference, TextureType},
                 layer_load_ident,
-                primitive::{F32Metadata, F32Type, I32Type, U32Type},
+                primitive::{BoolType, F32Metadata, F32Type, I32Type, U32Type},
                 vector::{ComponentMetadata, Vec2FType},
             },
         },
@@ -44,6 +44,7 @@ use lapiz_effect::{
         variable::GraphTypeRegistry,
     },
 };
+use lapiz_i18n::t;
 use lapiz_image::{blend_modes::BlendMode, texel::TexelType};
 use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
@@ -56,8 +57,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use wesl::syntax::{
     BinaryExpression, BinaryOperator, Declaration, DeclarationKind, Expression, FunctionCall,
-    Ident, ModulePath, NamedComponentExpression, PathOrigin, Span, Spanned, Statement,
-    TypeExpression,
+    Ident, LiteralExpression, ModulePath, NamedComponentExpression, PathOrigin, Span, Spanned,
+    Statement, TypeExpression,
 };
 use wesl_quote::quote_statement;
 use wgpu::{Buffer, Device, Queue, util::DeviceExt as _};
@@ -241,7 +242,7 @@ impl StatelessCommonGraphNode for PenPositionNode {
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         Ok(format!(
-            "let {} = brush_sample.position;\n",
+            "let {} = {BRUSH_SAMPLE_BUILTIN}.position;\n",
             ctx.get_output(0)?
         ))
     }
@@ -274,7 +275,7 @@ impl StatelessCommonGraphNode for PenPressureNode {
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         Ok(format!(
-            "let {} = brush_sample.pressure;\n",
+            "let {} = {BRUSH_SAMPLE_BUILTIN}.pressure;\n",
             ctx.get_output(0)?
         ))
     }
@@ -306,7 +307,10 @@ impl StatelessCommonGraphNode for PenTiltNode {
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!("let {} = brush_sample.tilt;\n", ctx.get_output(0)?))
+        Ok(format!(
+            "let {} = {BRUSH_SAMPLE_BUILTIN}.tilt;\n",
+            ctx.get_output(0)?
+        ))
     }
 }
 
@@ -340,7 +344,7 @@ impl StatelessCommonGraphNode for PenAngleNode {
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         Ok(format!(
-            "let {} = brush_sample.angle.x;\nlet {} = brush_sample.angle.y;\n",
+            "let {} = {BRUSH_SAMPLE_BUILTIN}.angle.x;\nlet {} = {BRUSH_SAMPLE_BUILTIN}.angle.y;\n",
             ctx.get_output(0)?,
             ctx.get_output(1)?
         ))
@@ -377,7 +381,7 @@ impl StatelessCommonGraphNode for DrawDirectionNode {
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         Ok(format!(
-            "let {} = brush_sample.draw_direction_angle;\nlet {} = brush_sample.draw_direction_vec;\n",
+            "let {} = {BRUSH_SAMPLE_BUILTIN}.draw_direction_angle;\nlet {} = {BRUSH_SAMPLE_BUILTIN}.draw_direction_vec;\n",
             ctx.get_output(0)?,
             ctx.get_output(1)?
         ))
@@ -411,7 +415,7 @@ impl StatelessCommonGraphNode for DabIndexNode {
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         Ok(format!(
-            "let {} = i32(brush_sample.dab_index);",
+            "let {} = i32({BRUSH_SAMPLE_BUILTIN}.dab_index);",
             ctx.get_output(0)?
         ))
     }
@@ -444,7 +448,7 @@ impl StatelessCommonGraphNode for StrokeDistanceNode {
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         Ok(format!(
-            "let {} = brush_sample.stroke_distance;",
+            "let {} = {BRUSH_SAMPLE_BUILTIN}.stroke_distance;",
             ctx.get_output(0)?
         ))
     }
@@ -653,7 +657,7 @@ impl StatelessCommonGraphNode for TimeNode {
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         Ok(format!(
-            "let {} = brush_sample.time.now;\nlet {} = brush_sample.time.stroke_begin;\n",
+            "let {} = {BRUSH_SAMPLE_BUILTIN}.time.now;\nlet {} = {BRUSH_SAMPLE_BUILTIN}.time.stroke_begin;\n",
             ctx.get_output(0)?,
             ctx.get_output(1)?
         ))
@@ -910,6 +914,7 @@ impl GraphNode for BlendWithInputNode {
                 1.0,
                 F32Metadata::zero_to_one(),
             ),
+            GraphDefaultInputSlot::new::<BoolType>("in_selection".into(), true, ()),
         ]
     }
 
@@ -960,9 +965,18 @@ impl GraphNode for BlendWithInputNode {
     ) -> Result<String, GraphNodeCodeGenError> {
         let color = ctx.get_input(0)?;
         let opacity = ctx.get_input(1)?;
+        let in_selection = ctx.get_input(2)?;
         let output = ctx.get_output(0)?;
+
+        let color_with_opacity = ctx.ident_generator.next_output();
+        let selection_opacity = ctx.ident_generator.next_output();
+        let load_selection = Ident::new(layer_load_ident(SELECTION_BUILTIN));
         Ok(format!(
-            "let {output} = image::blend_modes::{}(vec4f({color}.rgb, {color}.a * {opacity}), main_accumulate_load(dispatch_index));\n",
+            "
+            let {selection_opacity} = select(1.0, {load_selection}(dispatch_index), {in_selection} && {HAS_SELECTION_BUILTIN} != 0u);
+            let {color_with_opacity} = vec4f({color}.rgb, {color}.a * {opacity} * {selection_opacity});
+            let {output} = image::blend_modes::{}({color_with_opacity}, main_accumulate_load(dispatch_index));
+            ",
             state.blend_mode.shader_func(),
         ))
     }
@@ -1286,11 +1300,6 @@ impl StatelessCommonGraphNode for EllipticalMaskNode {
                 .allow_beyond_range(),
         );
         vec![
-            GraphDefaultInputSlot::new::<Vec2FType>(
-                "sample_position".into(),
-                Vec2::ZERO,
-                position_metadata.clone(),
-            ),
             GraphDefaultInputSlot::new::<Vec2FType>("center".into(), Vec2::ZERO, position_metadata),
             GraphDefaultInputSlot::new::<Vec2FType>(
                 "radii".into(),
@@ -1322,13 +1331,169 @@ impl StatelessCommonGraphNode for EllipticalMaskNode {
     ) -> Result<String, GraphNodeCodeGenError> {
         let mask = ctx.ident_generator.next_output();
         Ok(format!(
-            "let {mask} = elliptical_mask({}, {}, {}, {});\nlet {} = {mask}.value;\nlet {} = {mask}.bounds;\n",
+            "let {mask} = elliptical_mask(vec2f(dispatch_index), {}, {}, {});\nlet {} = {mask}.value;\nlet {} = {mask}.bounds;\n",
             ctx.get_input(0)?,
             ctx.get_input(1)?,
             ctx.get_input(2)?,
-            ctx.get_input(3)?,
             ctx.get_output(0)?,
             ctx.get_output(1)?
+        ))
+    }
+}
+
+/// Out-of-bounds sampling mode for [`PasteTextureNode`].
+#[derive(Clone, Copy, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub enum PasteTextureMode {
+    Clamp,
+    #[default]
+    Wrap,
+}
+
+impl PasteTextureMode {
+    const ALL: [Self; 2] = [Self::Clamp, Self::Wrap];
+}
+
+impl fmt::Display for PasteTextureMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Clamp => f.write_str(&t!("clamp")),
+            Self::Wrap => f.write_str(&t!("wrap")),
+        }
+    }
+}
+
+/// Persisted state for [`PasteTextureNode`], storing the selected [`PasteTextureMode`].
+#[derive(Clone, Default, Deserialize, Serialize)]
+pub struct PasteTextureNodeState {
+    pub mode: PasteTextureMode,
+}
+
+/// UI message for [`PasteTextureNode`].
+#[derive(Clone)]
+pub enum PasteTextureNodeMessage {
+    ModeChanged(PasteTextureMode),
+    LiteralUpdate(ErasedGraphLiteralUpdateMessage),
+}
+
+/// Shader graph node that pastes a [`TextureType`] onto the canvas with offset, rotation, and scale.
+#[derive(Clone, Default)]
+pub struct PasteTextureNode;
+
+impl GraphNode for PasteTextureNode {
+    type State = PasteTextureNodeState;
+    type Message = PasteTextureNodeMessage;
+
+    fn extra_shader_body(&self, _: &Self::State, mut ctx: GraphNodeInjectShaderBodyContext<'_>) {
+        ctx.inject_extra_body(BrushNodeShaderBody {
+            node: GraphNode::id(self),
+            source: include_str!("graph/paste_texture.wesl"),
+        });
+    }
+
+    fn id(&self) -> &'static str {
+        "paste_texture_node"
+    }
+
+    fn default_state(&self, _: GraphNodeDefaultStateContext<'_>) -> Self::State {
+        Self::State::default()
+    }
+
+    fn header_hue_chroma(&self) -> (f32, f32) {
+        random_oklch_hue_chroma!(PasteTextureNode)
+    }
+
+    fn create_inputs(
+        &self,
+        _: &Self::State,
+        _: GraphNodeCreateSlotsContext<'_>,
+    ) -> Vec<GraphDefaultInputSlot> {
+        vec![
+            GraphDefaultInputSlot::new::<TextureType>("texture".into(), TextureReference::NULL, ()),
+            GraphDefaultInputSlot::new::<Vec2FType>(
+                "offset".into(),
+                Vec2::ZERO,
+                ComponentMetadata::new(
+                    F32Metadata::new(-1000.0, 1000.0)
+                        .step(1.0)
+                        .allow_beyond_range(),
+                ),
+            ),
+            GraphDefaultInputSlot::new::<F32Type>(
+                "rotation".into(),
+                0.0,
+                F32Metadata::new(-PI, PI).allow_beyond_range(),
+            ),
+            GraphDefaultInputSlot::new::<Vec2FType>(
+                "scale".into(),
+                Vec2::ONE,
+                ComponentMetadata::new(
+                    F32Metadata::new(0.01, 10.0)
+                        .logarithmic()
+                        .allow_beyond_range(),
+                ),
+            ),
+        ]
+    }
+
+    fn create_outputs(
+        &self,
+        _: &Self::State,
+        _: GraphNodeCreateSlotsContext<'_>,
+    ) -> Vec<GraphDefaultOutputSlot> {
+        vec![GraphDefaultOutputSlot::new::<ColorType>("color".into())]
+    }
+
+    fn view<'a>(
+        &self,
+        state: &'a Self::State,
+        ctx: GraphNodeViewContext<'a>,
+    ) -> GraphElement<'a, Self::Message> {
+        ctx.view_all_slots_with_header(
+            combo_box(
+                PasteTextureMode::ALL.to_vec(),
+                Some(state.mode),
+                PasteTextureNodeMessage::ModeChanged,
+            )
+            .width(iced_core::Length::Fill),
+            PasteTextureNodeMessage::LiteralUpdate,
+        )
+    }
+
+    fn update(
+        &self,
+        state: &mut Self::State,
+        message: Self::Message,
+        mut ctx: GraphNodeUpdateContext<'_>,
+    ) {
+        match message {
+            PasteTextureNodeMessage::ModeChanged(mode) => state.mode = mode,
+            PasteTextureNodeMessage::LiteralUpdate(message) => ctx.update_literal(message),
+        }
+    }
+
+    fn generate_code(
+        &self,
+        state: &Self::State,
+        mut ctx: GraphNodeCodeGenContext<'_>,
+    ) -> Result<String, GraphNodeCodeGenError> {
+        let texture = ctx.get_input(0)?;
+        let offset = ctx.get_input(1)?;
+        let rotation = ctx.get_input(2)?;
+        let scale = ctx.get_input(3)?;
+        let output = ctx.get_output(0)?;
+
+        let fn_ident = Ident::new(
+            match state.mode {
+                PasteTextureMode::Clamp => "paste_texture_clamp",
+                PasteTextureMode::Wrap => "paste_texture_wrap",
+            }
+            .to_string(),
+        );
+        Ok(format!(
+            "{}\n",
+            quote_statement! {
+                let #output = #fn_ident(#texture, vec2f(dispatch_index), #offset, #rotation, #scale);
+            }
         ))
     }
 }
@@ -1370,8 +1535,9 @@ impl StatelessCommonGraphNode for SelectionMaskNode {
         let input = ctx.get_input(0)?;
         let output = ctx.get_output(0)?;
         let load = Ident::new(layer_load_ident(SELECTION_BUILTIN));
+        let has_selection = Ident::new(HAS_SELECTION_BUILTIN.to_string());
         Ok(quote_statement! {
-            let #output = #load(vec2i(#input));
+            let #output = select(1.0, #load(vec2i(#input)), #has_selection != 0u);
         }
         .to_string())
     }
@@ -1711,6 +1877,7 @@ pub fn main_graph_nodes() -> GraphNodeRegistry {
     nodes.register::<StrokeBoundsNode>();
     nodes.register::<AccumulateBoundsNode>();
     nodes.register::<EllipticalMaskNode>();
+    nodes.register::<PasteTextureNode>();
     nodes.register::<BlendWithInputNode>();
     nodes.register::<BlendWithLayerNode>();
     nodes.register::<SelectionMaskNode>();
@@ -1728,6 +1895,7 @@ pub fn postprocess_graph_nodes() -> GraphNodeRegistry {
     nodes.register::<CurrentPixelColorNode>();
     nodes.register::<StrokeBoundsNode>();
     nodes.register::<EllipticalMaskNode>();
+    nodes.register::<PasteTextureNode>();
     nodes.register::<BlendWithInputNode>();
     nodes.register::<BlendWithLayerNode>();
     nodes.register::<SelectionMaskNode>();

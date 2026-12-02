@@ -41,7 +41,7 @@ use crate::{
             handle::{ArrayType, LayerType, PreparedArray, PreparedLayer, PreparedLayerPixels},
             layer_tile_info_ident,
         },
-        graph::{Graph, GraphVarIdentGenerator},
+        graph::{CompiledGraph, Graph, GraphVarIdentGenerator},
         node::{GraphNodeInputSource, GraphNodeOutputTarget},
         slot::{ErasedGraphValueType, GraphShaderStage},
         variable::GraphShaderLiteral,
@@ -337,6 +337,7 @@ impl EffectRenderer {
                 &source.graph,
                 shader_deps,
                 &device,
+                &queue,
             )?);
         }
 
@@ -418,7 +419,8 @@ struct EffectRenderPassStage {
 impl EffectRenderPassStage {
     fn new(
         device: &Device,
-        graph: &Graph,
+        compiled: &CompiledGraph,
+        literal_bindings: &[(String, GraphShaderLiteral)],
         pass_inputs_decl: &EffectPassInputsDecl,
         pass_outputs_decl: &EffectPassOutputsDecl,
         effect_inputs_decl: &EffectInputsDecl,
@@ -444,6 +446,19 @@ impl EffectRenderPassStage {
                 };
                 let (next, extended, shader) = ty.push_shader_layout(
                     &pass_input_ident(*id),
+                    GraphShaderStage::Input,
+                    0,
+                    binding,
+                    bindings,
+                    declarations,
+                )?;
+                binding = next;
+                bindings = extended;
+                declarations = shader;
+            }
+            for (name, literal) in literal_bindings {
+                let (next, extended, shader) = literal.ty().push_shader_layout(
+                    name,
                     GraphShaderStage::Input,
                     0,
                     binding,
@@ -506,7 +521,8 @@ impl EffectRenderPassStage {
             include_str!("effect_template.wesl").replace("//CODEGEN_FLAG_BINDINGS", &declarations);
 
         let wgsl = compile_shader(
-            graph,
+            compiled,
+            literal_bindings,
             template,
             pass_inputs_decl,
             pass_outputs_decl,
@@ -563,6 +579,7 @@ impl EffectRenderPassStage {
     fn prepare(
         &self,
         pass_inputs_decl: &EffectPassInputsDecl,
+        literal_bindings: &[(String, GraphShaderLiteral)],
         pass_outputs_decl: &EffectPassOutputsDecl,
         pass_outputs_global: &EffectPassOutputs,
         effect_inputs: &EffectInputs,
@@ -579,6 +596,16 @@ impl EffectRenderPassStage {
                     }
                     EffectPassInputSlotSource::EffectInput(id) => effect_inputs.get(id).unwrap(),
                 };
+                let (next, extended) = literal.ty().push_shader_binding(
+                    GraphShaderStage::Input,
+                    literal.value(),
+                    binding,
+                    bindings,
+                )?;
+                binding = next;
+                bindings = extended;
+            }
+            for (_, literal) in literal_bindings {
                 let (next, extended) = literal.ty().push_shader_binding(
                     GraphShaderStage::Input,
                     literal.value(),
@@ -741,6 +768,7 @@ impl EffectRenderPassStage {
 
 struct EffectRenderPass {
     inputs_decl: EffectPassInputsDecl,
+    literal_bindings: Vec<(String, GraphShaderLiteral)>,
     outputs_decl: EffectPassOutputsDecl,
     eval: Option<EffectRenderPassStage>,
     main: EffectRenderPassStage,
@@ -757,14 +785,33 @@ impl EffectRenderPass {
         graph: &Graph,
         shader_deps: &[&CodegenPkg],
         device: &Device,
+        queue: &Queue,
     ) -> Result<Self> {
+        let compiled = graph
+            .compile(Vec::new(), GraphVarIdentGenerator::default())
+            .context("Effect graph code generation failed")?;
+        let literal_bindings = compiled
+            .literal_bindings
+            .iter()
+            .map(|(name, literal)| {
+                let prepared = literal
+                    .ty()
+                    .prepare_to_shader(literal.value(), device, queue)?;
+                Ok((
+                    name.clone(),
+                    GraphShaderLiteral::new_boxed(prepared, literal.ty().clone()),
+                ))
+            })
+            .collect::<Result<Vec<_>>>()?;
+
         let requires_eval = pass_outputs_decl.values().any(|v| v.ty.requires_eval());
 
         let eval = requires_eval
             .then(|| {
                 EffectRenderPassStage::new(
                     device,
-                    graph,
+                    &compiled,
+                    &literal_bindings,
                     &pass_inputs_decl,
                     &pass_outputs_decl,
                     effect_inputs_decl,
@@ -778,7 +825,8 @@ impl EffectRenderPass {
             .transpose()?;
         let main = EffectRenderPassStage::new(
             device,
-            graph,
+            &compiled,
+            &literal_bindings,
             &pass_inputs_decl,
             &pass_outputs_decl,
             effect_inputs_decl,
@@ -791,6 +839,7 @@ impl EffectRenderPass {
 
         Ok(Self {
             inputs_decl: pass_inputs_decl,
+            literal_bindings,
             outputs_decl: pass_outputs_decl,
             eval,
             main,
@@ -828,6 +877,7 @@ impl EffectRenderPass {
             let mut encoder = device.create_command_encoder(&Default::default());
             let eval_prepared = eval.prepare(
                 &self.inputs_decl,
+                &self.literal_bindings,
                 &self.outputs_decl,
                 pass_outputs_global,
                 effect_inputs,
@@ -847,6 +897,7 @@ impl EffectRenderPass {
         let mut encoder = device.create_command_encoder(&Default::default());
         let main_prepared = self.main.prepare(
             &self.inputs_decl,
+            &self.literal_bindings,
             &self.outputs_decl,
             pass_outputs_global,
             effect_inputs,
@@ -860,7 +911,8 @@ impl EffectRenderPass {
 }
 
 fn compile_shader(
-    graph: &Graph,
+    compiled: &CompiledGraph,
+    literal_bindings: &[(String, GraphShaderLiteral)],
     template: String,
     pass_inputs_decl: &EffectPassInputsDecl,
     pass_outputs_decl: &EffectPassOutputsDecl,
@@ -871,10 +923,6 @@ fn compile_shader(
     is_eval: bool,
     dependencies: &[&CodegenPkg],
 ) -> Result<String> {
-    let (_, _, graph_shader, extra_shader_body) = graph
-        .compile(Vec::new(), GraphVarIdentGenerator::default())
-        .context("Effect graph code generation failed")?;
-
     let mut resource_helpers = String::new();
     for (id, source) in pass_inputs_decl {
         let ty = match source {
@@ -888,6 +936,14 @@ fn compile_shader(
 
         if let Some(body) =
             ty.generate_extra_shader_body(GraphShaderStage::Input, &pass_input_ident(*id))
+        {
+            resource_helpers.push_str(&body);
+        }
+    }
+    for (name, literal) in literal_bindings {
+        if let Some(body) = literal
+            .ty()
+            .generate_extra_shader_body(GraphShaderStage::Input, name)
         {
             resource_helpers.push_str(&body);
         }
@@ -917,11 +973,12 @@ fn compile_shader(
     let setup = dispatch_setup(dispatch)?;
     let mut shader = template
         .replace("//CODEGEN_FLAG_RESOURCE_HELPERS", &resource_helpers)
-        .replace("//CODEGEN_FLAG_COMPILED_GRAPH", &graph_shader)
+        .replace("//CODEGEN_FLAG_COMPILED_GRAPH", &compiled.code)
         .replace("//CODEGEN_FLAG_DISPATCH_SETUP", &setup);
 
-    for body in extra_shader_body
-        .into_iter()
+    for body in compiled
+        .extra_shader_bodies
+        .iter()
         .collect::<BTreeMap<_, _>>()
         .into_values()
     {
