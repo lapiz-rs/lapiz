@@ -1,6 +1,6 @@
 use std::{collections::HashMap, sync::Arc};
 
-use anyhow::{Error, Result, ensure};
+use anyhow::{Result, ensure};
 use lapiz_config::{Config, Configuration};
 use lapiz_input::key::KeySequence;
 use lapiz_runtime::global::Global;
@@ -204,13 +204,16 @@ impl GlobalActionBindings {
         &self.collection
     }
 
-    pub fn rebind(&mut self, index: usize, shortcut: KeySequence) -> Result<()> {
+    pub fn rebind(&mut self, action_id: &ActionId, shortcut: KeySequence) -> Result<()> {
         let manifest = self.manifest();
-        let binding = manifest
+        let existing_index = manifest
             .actions
-            .get(index)
-            .ok_or_else(|| Error::msg(format!("Action binding does not exist: {index}")))?;
-        if binding.shortcut == shortcut {
+            .iter()
+            .position(|binding| binding.action_name == action_id.0.as_ref());
+
+        if let Some(index) = existing_index
+            && manifest.actions[index].shortcut == shortcut
+        {
             return Ok(());
         }
         ensure!(
@@ -218,8 +221,34 @@ impl GlobalActionBindings {
             "Action shortcut is already assigned: {shortcut}"
         );
 
-        self.config
-            .update(|manifest| manifest.actions[index].shortcut = shortcut)?;
+        self.config.update(|manifest| match existing_index {
+            Some(index) => manifest.actions[index].shortcut = shortcut,
+            None => manifest.actions.push(ActionBinding {
+                shortcut,
+                action_name: action_id.0.to_string(),
+                action_data: serde_json::Value::Null,
+                context: None,
+            }),
+        })?;
+        self.collection = ActionCollection::new(&self.manifest());
+        Ok(())
+    }
+
+    pub fn unbind(&mut self, action_id: &ActionId) -> Result<()> {
+        let manifest = self.manifest();
+        if !manifest
+            .actions
+            .iter()
+            .any(|binding| binding.action_name == action_id.0.as_ref())
+        {
+            return Ok(());
+        }
+
+        self.config.update(|manifest| {
+            manifest
+                .actions
+                .retain(|binding| binding.action_name != action_id.0.as_ref());
+        })?;
         self.collection = ActionCollection::new(&self.manifest());
         Ok(())
     }

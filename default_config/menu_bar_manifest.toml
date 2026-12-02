@@ -46,9 +46,7 @@ items = [
 
 [[categories]]
 title = "menu_filter"
-items = [
-    "toggle_filter_panel_action",
-]
+items = []
 
 [[categories]]
 title = "menu_window"

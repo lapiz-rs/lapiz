@@ -3868,6 +3868,7 @@ dependencies = [
  "lapiz_dirs",
  "lapiz_dock",
  "lapiz_file_dialog",
+ "lapiz_filter",
  "lapiz_i18n",
  "lapiz_image",
  "lapiz_image_exporter",
@@ -3885,6 +3886,7 @@ dependencies = [
  "rust-embed",
  "toml 1.1.6+spec-1.1.0",
  "unic-langid",
+ "uuid",
  "wgpu",
 ]
 
@@ -4066,15 +4068,20 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "iced_core",
+ "iced_futures",
  "iced_runtime",
  "lapiz_actions",
+ "lapiz_assets",
  "lapiz_canvas",
+ "lapiz_filter",
  "lapiz_i18n",
  "lapiz_input",
  "lapiz_runtime",
  "lapiz_utils",
  "lapiz_widgets",
  "rust-embed",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]

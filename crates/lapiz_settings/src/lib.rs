@@ -2,10 +2,13 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use iced_core::{Element, Size, Theme, window};
+use iced_futures::Subscription;
 use iced_runtime::{
     Task,
     window::{close, drag, minimize, open, toggle_maximize},
 };
+use lapiz_assets::event::AssetEvent;
+use lapiz_filter::asset::FilterPreset;
 use lapiz_i18n::t;
 use lapiz_runtime::{
     Renderer, Runtime,
@@ -62,7 +65,10 @@ impl WindowView for SettingsView {
         WindowViewId::new("settings")
     }
 
-    fn boot(_: Option<Self::BootParams>, _: &mut Globals) -> Result<(Self, Task<Self::Message>)> {
+    fn boot(
+        _: Option<Self::BootParams>,
+        globals: &mut Globals,
+    ) -> Result<(Self, Task<Self::Message>)> {
         let (window, open) = open(window::Settings {
             decorations: false,
             size: Size::new(760.0, 540.0),
@@ -79,7 +85,7 @@ impl WindowView for SettingsView {
                 window,
                 windows: [window].into(),
                 tool_bindings: ToolBindingsPage::default(),
-                action_bindings: ActionBindingsPage::default(),
+                action_bindings: ActionBindingsPage::new(globals),
                 selected_tab: 0,
             },
             open.discard(),
@@ -139,6 +145,11 @@ impl WindowView for SettingsView {
                 Task::none()
             }
         }
+    }
+
+    fn subscription(&self, _globals: &Globals) -> Subscription<Self::Message> {
+        AssetEvent::listen_for::<FilterPreset>()
+            .map(|_| SettingsMessage::ActionBindings(ActionBindingsMessage::RefreshFilters))
     }
 
     fn close(self, _: &mut Globals) -> Task<()> {

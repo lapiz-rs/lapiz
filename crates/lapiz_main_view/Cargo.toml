@@ -29,6 +29,7 @@ lapiz_config.workspace = true
 lapiz_dirs.workspace = true
 lapiz_dock.workspace = true
 lapiz_file_dialog.workspace = true
+lapiz_filter.workspace = true
 lapiz_i18n.workspace = true
 lapiz_image.workspace = true
 lapiz_image_exporter.workspace = true
@@ -47,6 +48,9 @@ rust-embed.workspace = true
 toml.workspace = true
 unic-langid.workspace = true
 wgpu.workspace = true
+
+[dev-dependencies]
+uuid.workspace = true
 
 [lints]
 workspace = true

@@ -1,14 +1,17 @@
 use std::{collections::HashMap, mem, sync::Arc};
 
 use anyhow::Result;
-use iced_core::{Event, Length, Size, Theme, keyboard, window};
+use iced_core::{Length, Size, Theme, keyboard, window};
 use iced_futures::{Subscription, subscription};
 use iced_runtime::{
     Task,
     window::{close, drag, open},
 };
 use indexmap::IndexMap;
-use lapiz_assets::{AssetAppExt as _, asset::AssetHandle};
+use lapiz_assets::{
+    AssetAppExt as _,
+    asset::{AssetHandle, AssetId},
+};
 use lapiz_canvas::{
     Canvas, CanvasAppExt as _, CanvasId, CanvasUndoStackAppExt as _, command::TileReplaceCommand,
     event::CanvasUpdated,
@@ -29,7 +32,7 @@ use lapiz_image::{
 };
 use lapiz_render::render_context::RenderContextAppExt as _;
 use lapiz_runtime::{
-    event::Event as _,
+    event::Event,
     global::Globals,
     windows::{OpenWindowViewCommand, WindowCommandBuffer, WindowView, WindowViewId},
 };
@@ -64,9 +67,14 @@ pub struct FilterPanel {
     canvas_id: Option<CanvasId>,
 }
 
+/// Event broadcast to select a specific [`FilterPreset`] in an already-open [`FilterPanel`].
+#[derive(Clone, Copy, Debug, Event)]
+struct SelectFilterPreset(AssetId<FilterPreset>);
+
 /// UI and asynchronous render completion messages handled by [`FilterPanel`].
 pub enum FilterPanelMessage {
     FilterSelected(usize),
+    SelectFilterById(AssetId<FilterPreset>),
     ParameterUpdated(EffectInputSlotId, ErasedGraphLiteralUpdateMessage),
     OpenFilterEditor,
     Confirm,
@@ -82,6 +90,7 @@ impl Clone for FilterPanelMessage {
     fn clone(&self) -> Self {
         match self {
             FilterPanelMessage::FilterSelected(i) => FilterPanelMessage::FilterSelected(*i),
+            FilterPanelMessage::SelectFilterById(id) => FilterPanelMessage::SelectFilterById(*id),
             FilterPanelMessage::ParameterUpdated(id, m) => {
                 FilterPanelMessage::ParameterUpdated(*id, m.clone())
             }
@@ -104,25 +113,17 @@ type Element<'a> = iced_core::Element<'a, FilterPanelMessage, Theme, lapiz_runti
 impl WindowView for FilterPanel {
     type Message = FilterPanelMessage;
 
-    type BootParams = ();
+    type BootParams = AssetId<FilterPreset>;
 
     fn id() -> WindowViewId {
         WindowViewId::new("filter_panel")
     }
 
     fn boot(
-        _params: Option<Self::BootParams>,
+        params: Option<Self::BootParams>,
         globals: &mut Globals,
     ) -> Result<(Self, Task<Self::Message>)> {
-        let mut filters = globals
-            .assets()
-            .all_handles_of::<FilterPreset>()
-            .expect("Failed to list filter presets");
-        filters.sort_by(|a, b| {
-            let a_name = a.get().map(|f| f.metadata.name.clone()).unwrap_or_default();
-            let b_name = b.get().map(|f| f.metadata.name.clone()).unwrap_or_default();
-            a_name.cmp(&b_name)
-        });
+        let filters = Self::load_sorted_filters(globals);
         let (main_window, open) = open(window::Settings {
             decorations: false,
             size: Size {
@@ -136,22 +137,23 @@ impl WindowView for FilterPanel {
             },
             ..Default::default()
         });
-        Ok((
-            Self {
-                windows: [main_window].into(),
-                main_window,
-                filters,
-                selected: None,
-                renderer: None,
-                generation: 0,
-                rendering: false,
-                results: HashMap::new(),
-                preview_installed: false,
-                target_layers: Vec::new(),
-                canvas_id: None,
-            },
-            open.discard(),
-        ))
+        let mut panel = Self {
+            windows: [main_window].into(),
+            main_window,
+            filters,
+            selected: None,
+            renderer: None,
+            generation: 0,
+            rendering: false,
+            results: HashMap::new(),
+            preview_installed: false,
+            target_layers: Vec::new(),
+            canvas_id: None,
+        };
+        let select_task =
+            params.map_or_else(Task::none, |id| panel.select_filter_by_id(id, globals));
+
+        Ok((panel, Task::batch([open.discard(), select_task])))
     }
 
     fn view<'a>(&'a self, _: window::Id, globals: &'a Globals) -> impl Into<Element<'a>> {
@@ -263,6 +265,7 @@ impl WindowView for FilterPanel {
     ) -> impl Into<Task<Self::Message>> {
         match message {
             FilterPanelMessage::FilterSelected(index) => self.filter_selected(index, globals),
+            FilterPanelMessage::SelectFilterById(id) => self.select_filter_by_id(id, globals),
             FilterPanelMessage::ParameterUpdated(id, message) => {
                 self.parameter_updated(id, message, globals)
             }
@@ -285,28 +288,36 @@ impl WindowView for FilterPanel {
 
     fn subscription(&self, _globals: &Globals) -> Subscription<Self::Message> {
         let main_window = self.main_window;
-        subscription::filter_map(("filter_panel", main_window), move |event| match event {
-            subscription::Event::Interaction {
-                window,
-                event: Event::Window(window::Event::Closed),
-                status: _,
-            } if window == main_window => Some(FilterPanelMessage::WindowClosed),
-            subscription::Event::Interaction {
-                window,
-                event: Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }),
-                status: _,
-            } if window == main_window
-                && modifiers.control()
-                && matches!(
-                    &key,
-                    keyboard::Key::Character(character)
-                        if character.eq_ignore_ascii_case("w")
-                ) =>
-            {
-                Some(FilterPanelMessage::Cancel)
-            }
-            _ => None,
-        })
+        let window_events =
+            subscription::filter_map(("filter_panel", main_window), move |event| match event {
+                subscription::Event::Interaction {
+                    window,
+                    event: iced_core::Event::Window(window::Event::Closed),
+                    status: _,
+                } if window == main_window => Some(FilterPanelMessage::WindowClosed),
+                subscription::Event::Interaction {
+                    window,
+                    event:
+                        iced_core::Event::Keyboard(keyboard::Event::KeyPressed {
+                            key, modifiers, ..
+                        }),
+                    status: _,
+                } if window == main_window
+                    && modifiers.control()
+                    && matches!(
+                        &key,
+                        keyboard::Key::Character(character)
+                            if character.eq_ignore_ascii_case("w")
+                    ) =>
+                {
+                    Some(FilterPanelMessage::Cancel)
+                }
+                _ => None,
+            });
+        let select_events = SelectFilterPreset::listen_to()
+            .map(|SelectFilterPreset(id)| FilterPanelMessage::SelectFilterById(id));
+
+        Subscription::batch([window_events, select_events])
     }
 
     fn close(self, _: &mut Globals) -> Task<()> {
@@ -323,6 +334,47 @@ impl WindowView for FilterPanel {
 }
 
 impl FilterPanel {
+    /// Opens the filter panel and selects `id`, or switches the selection if already open.
+    pub fn open_with_filter(id: AssetId<FilterPreset>, globals: &mut Globals) {
+        SelectFilterPreset::broadcast(SelectFilterPreset(id));
+        globals
+            .global_mut::<WindowCommandBuffer>()
+            .push(OpenWindowViewCommand::new_with_params(Self::id(), id));
+    }
+
+    fn load_sorted_filters(globals: &Globals) -> Vec<AssetHandle<FilterPreset>> {
+        let mut filters = globals
+            .assets()
+            .all_handles_of::<FilterPreset>()
+            .expect("Failed to list filter presets");
+        filters.sort_by(|a, b| {
+            let a_name = a.get().map(|f| f.metadata.name.clone()).unwrap_or_default();
+            let b_name = b.get().map(|f| f.metadata.name.clone()).unwrap_or_default();
+            a_name.cmp(&b_name)
+        });
+        filters
+    }
+
+    fn select_filter_by_id(
+        &mut self,
+        id: AssetId<FilterPreset>,
+        globals: &mut Globals,
+    ) -> Task<FilterPanelMessage> {
+        let index = self
+            .filters
+            .iter()
+            .position(|handle| handle.id() == id)
+            .or_else(|| {
+                self.filters = Self::load_sorted_filters(globals);
+                self.filters.iter().position(|handle| handle.id() == id)
+            });
+
+        match index {
+            Some(index) => self.filter_selected(index, globals),
+            None => Task::none(),
+        }
+    }
+
     fn filter_selected(&mut self, index: usize, globals: &mut Globals) -> Task<FilterPanelMessage> {
         let Some(handle) = self.filters.get(index).cloned() else {
             return Task::none();
