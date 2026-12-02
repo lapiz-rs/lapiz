@@ -10,6 +10,11 @@ use lapiz_actions::{
     ActionFunctionRegistry, ActionId,
     manifest::{ActionCollection, GlobalActionBindings, MenuBarItem, MenuBarManifestConfig},
 };
+use lapiz_assets::{
+    AssetAppExt as _,
+    asset::AssetId,
+    event::{AssetEvent, TagEvent},
+};
 use lapiz_brush::tool::CurrentBrushPresetExt as _;
 use lapiz_builtin_docks::canvas::{CanvasDock, construct_canvas_dock_id};
 use lapiz_canvas::{
@@ -28,6 +33,7 @@ use lapiz_dock::{
     group::DockGroupId,
     layout::DockLayout,
 };
+use lapiz_filter::{asset::FilterPreset, panel::FilterPanel};
 use lapiz_i18n::{config::LanguageConfig, t};
 use lapiz_image::{
     texel::TexelType,
@@ -55,6 +61,10 @@ use lapiz_widgets::{
 use moxcms::ProfileText;
 use unic_langid::LanguageIdentifier;
 
+use crate::filter_menu::FilterMenuTree;
+
+mod filter_menu;
+
 lapiz_i18n::define_i18n!("main_view");
 
 /// Plugin that initializes main view localization and registers [`MainView`] as the application's root [`WindowView`].
@@ -79,6 +89,7 @@ impl Plugin for MainViewPlugin {
 pub struct MainView {
     dock_manager: DockManager,
     menu_manifest: MenuBarManifestConfig,
+    filter_menu: FilterMenuTree,
     last_canvas_dock: Option<DockId>,
     canvas_group_anchor: Option<DockGroupId>,
 }
@@ -92,6 +103,7 @@ pub enum MainViewMessage {
     KeyboardEvent(keyboard::Event),
     CanvasCreated(CanvasCreated),
     CanvasRemoved(CanvasRemoved),
+    RefreshFilterMenu,
     TriggerAction(ActionId),
     ActionMessage(ActionId, Box<dyn Any + Send + Sync>),
     ToolFunctionMessage(ErasedToolFunctionMessage),
@@ -108,6 +120,7 @@ pub enum MainViewMessage {
 #[derive(Clone)]
 pub enum MenuBarMessage {
     TriggerAction(ActionId),
+    OpenFilter(AssetId<FilterPreset>),
     ToggleDock(DockId),
     SetTheme(Theme),
     SetLanguage(LanguageIdentifier),
@@ -187,6 +200,11 @@ impl MainView {
         let collection = globals.global::<GlobalActionBindings>().collection();
         for category in &menu_manifest.categories {
             menu_bar = menu_bar.menu(t!(&category.title), build_menu(&category.items, collection));
+        }
+
+        let filter_title = t!("menu_filter");
+        if let Some(filter_menu) = menu_bar.get_menu_mut(&filter_title) {
+            *filter_menu = self.filter_menu.build_menu();
         }
 
         let window_title = t!("menu_window");
@@ -309,6 +327,9 @@ impl WindowView for MainView {
         );
 
         let menu_manifest = MenuBarManifestConfig::read_or_init_or_fallback();
+        let filter_menu = FilterMenuTree::read(globals.assets())
+            .logged_err()
+            .unwrap_or_default();
 
         let (main_window, task) = window::open(window::Settings {
             decorations: false,
@@ -333,6 +354,7 @@ impl WindowView for MainView {
             Self {
                 dock_manager,
                 menu_manifest,
+                filter_menu,
                 last_canvas_dock: None,
                 canvas_group_anchor: None,
             },
@@ -563,6 +585,12 @@ impl WindowView for MainView {
                 let id = DockId::new(construct_canvas_dock_id(e.id).into());
                 self.dock_manager.unregister_dock(&id).discard()
             }
+            MainViewMessage::RefreshFilterMenu => {
+                if let Ok(filter_menu) = FilterMenuTree::read(globals.assets()).logged_err() {
+                    self.filter_menu = filter_menu;
+                }
+                Task::none()
+            }
             MainViewMessage::TriggerAction(action_id) => {
                 if let Some(action_func) = globals
                     .global_mut::<ActionFunctionRegistry>()
@@ -624,6 +652,10 @@ impl WindowView for MainView {
             MainViewMessage::MenuBar(MenuBarMessage::TriggerAction(action_id)) => {
                 Task::done(MainViewMessage::TriggerAction(action_id))
             }
+            MainViewMessage::MenuBar(MenuBarMessage::OpenFilter(id)) => {
+                FilterPanel::open_with_filter(id, globals);
+                Task::none()
+            }
         }
     }
 
@@ -647,8 +679,18 @@ impl WindowView for MainView {
             .map(MainViewMessage::Dock);
         let canvas_create = CanvasCreated::listen_to().map(MainViewMessage::CanvasCreated);
         let canvas_remove = CanvasRemoved::listen_to().map(MainViewMessage::CanvasRemoved);
+        let filter_assets =
+            AssetEvent::listen_for::<FilterPreset>().map(|_| MainViewMessage::RefreshFilterMenu);
+        let tag_events = TagEvent::listen_to().map(|_| MainViewMessage::RefreshFilterMenu);
 
-        Subscription::batch([external, dock, canvas_create, canvas_remove])
+        Subscription::batch([
+            external,
+            dock,
+            canvas_create,
+            canvas_remove,
+            filter_assets,
+            tag_events,
+        ])
     }
 
     fn windows(&self) -> Arc<[window::Id]> {
