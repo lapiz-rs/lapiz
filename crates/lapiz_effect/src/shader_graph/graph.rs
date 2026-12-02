@@ -11,7 +11,7 @@ use indexmap::IndexMap;
 use lapiz_assets::store::AssetRegistry;
 use parking_lot::RwLock;
 use uuid::Uuid;
-use wesl::syntax::Expression;
+use wesl::syntax::{Expression, Ident};
 
 use crate::shader_graph::{
     node::{
@@ -25,7 +25,7 @@ use crate::shader_graph::{
         GraphDefaultInputSlot, GraphDefaultOutputSlot, GraphInputSlotData, GraphInputSlotId,
         GraphOutputSlotData, GraphOutputSlotId, GraphSlots,
     },
-    variable::{GraphLiteralValue, GraphTypeRegistry, GraphVariable},
+    variable::{GraphLiteral, GraphLiteralValue, GraphTypeRegistry, GraphVariable},
 };
 
 /// A directed acyclic shader graph composed of interconnected [`GraphNode`] instances and typed slots.
@@ -565,15 +565,7 @@ impl Graph {
         &self,
         graph_input_idents: Vec<Expression>,
         mut ident_generator: GraphVarIdentGenerator,
-    ) -> Result<
-        (
-            Vec<Expression>,
-            HashMap<GraphOutputSlotId, Expression>,
-            String,
-            HashMap<String, Box<dyn ExtraShaderBody>>,
-        ),
-        GraphCompileError,
-    > {
+    ) -> Result<CompiledGraph, GraphCompileError> {
         if self.cached_run_order.read().is_none() {
             self.update_run_order_cache();
         }
@@ -581,8 +573,8 @@ impl Graph {
             self.update_signature_cache();
         }
 
-        let mut extra_shader_body = HashMap::new();
-        self.collect_extra_shader_bodies(&mut extra_shader_body);
+        let mut extra_shader_bodies = HashMap::new();
+        self.collect_extra_shader_bodies(&mut extra_shader_bodies);
 
         let run_order = self.cached_run_order.read();
         let signature = self.cached_signature.read();
@@ -601,6 +593,8 @@ impl Graph {
             output_slot_idents.insert(*slot_id, ident);
         }
 
+        let mut literal_bindings = Vec::new();
+        let mut literal_binding_idents = HashMap::new();
         let mut code = String::new();
         for node_id in run_order.clone() {
             let node = self.nodes.get(&node_id).unwrap();
@@ -610,6 +604,8 @@ impl Graph {
                 outputs: &node.outputs,
                 graph_slots: &self.slots,
                 output_slot_idents: &mut output_slot_idents,
+                literal_bindings: &mut literal_bindings,
+                literal_binding_idents: &mut literal_binding_idents,
                 ident_generator: &mut ident_generator,
                 resources: &self.resources,
             };
@@ -629,7 +625,7 @@ impl Graph {
             }
         }
 
-        let graph_output_idents = signature
+        let output_idents = signature
             .outputs
             .keys()
             .filter_map(|input_slot_id| {
@@ -646,23 +642,36 @@ impl Graph {
                     } else {
                         Some(expr)
                     }
+                } else if let Some(expr) = input_slot.data.to_code() {
+                    Some(expr)
                 } else {
-                    input_slot.data.to_code()
+                    let ident = match literal_binding_idents.entry(*input_slot_id) {
+                        Entry::Occupied(entry) => entry.get().clone(),
+                        Entry::Vacant(entry) => {
+                            let name = ident_generator.next_literal_binding();
+                            let ident = Ident::new(name.clone());
+                            literal_bindings.push((name, input_slot.data.clone()));
+                            entry.insert(ident.clone());
+                            ident
+                        }
+                    };
+                    Some(ident.into())
                 }
             })
             .collect::<Vec<_>>();
         assert_eq!(
-            graph_output_idents.len(),
+            output_idents.len(),
             signature.outputs.len(),
             "This should never fail."
         );
 
-        Ok((
-            graph_output_idents,
+        Ok(CompiledGraph {
+            output_idents,
             output_slot_idents,
             code,
-            extra_shader_body,
-        ))
+            extra_shader_bodies,
+            literal_bindings,
+        })
     }
 
     pub(crate) fn collect_extra_shader_bodies(
@@ -823,11 +832,21 @@ pub enum GraphCompileError {
     CustomError(anyhow::Error),
 }
 
+/// Compiled WGSL code and metadata produced by [`Graph::compile`].
+pub struct CompiledGraph {
+    pub output_idents: Vec<Expression>,
+    pub output_slot_idents: HashMap<GraphOutputSlotId, Expression>,
+    pub code: String,
+    pub extra_shader_bodies: HashMap<String, Box<dyn ExtraShaderBody>>,
+    pub literal_bindings: Vec<(String, GraphLiteral)>,
+}
+
 /// A sequential generator for unique local WGSL variable identifiers within a compilation scope.
 #[derive(Default)]
 pub struct GraphVarIdentGenerator {
     suffix: String,
     output_counter: usize,
+    literal_binding_counter: usize,
 }
 
 impl GraphVarIdentGenerator {
@@ -835,12 +854,22 @@ impl GraphVarIdentGenerator {
         Self {
             suffix,
             output_counter: 0,
+            literal_binding_counter: 0,
         }
     }
 
     pub fn next_output(&mut self) -> String {
         let ident = format!("output_{}_{}", self.output_counter, self.suffix);
         self.output_counter += 1;
+        ident
+    }
+
+    pub fn next_literal_binding(&mut self) -> String {
+        let ident = format!(
+            "literal_binding_{}_{}",
+            self.literal_binding_counter, self.suffix
+        );
+        self.literal_binding_counter += 1;
         ident
     }
 }

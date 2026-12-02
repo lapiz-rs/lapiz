@@ -160,11 +160,23 @@ impl BrushMainPipeline {
         output: &str,
         output_type: LayerType,
         mut builtin_types: BTreeMap<String, Arc<dyn ErasedGraphValueType>>,
-        inputs: Vec<(String, GraphShaderLiteral)>,
+        mut inputs: Vec<(String, GraphShaderLiteral)>,
         device: &Device,
+        queue: &Queue,
     ) -> Result<Self> {
         builtin_types.remove(BRUSH_SAMPLE_BUILTIN);
         builtin_types.remove(INITIAL_PEN_INPUT_BUILTIN);
+
+        let compiled = graph.compile(Vec::new(), GraphVarIdentGenerator::default())?;
+        for (name, literal) in compiled.literal_bindings {
+            let prepared = literal
+                .ty()
+                .prepare_to_shader(literal.value(), device, queue)?;
+            inputs.push((
+                name,
+                GraphShaderLiteral::new_boxed(prepared, literal.ty().clone()),
+            ));
+        }
 
         let mut declarations = String::new();
         let mut helpers = String::new();
@@ -194,8 +206,6 @@ impl BrushMainPipeline {
                 helpers.push_str(&body);
             }
         }
-        let (_, _, code, extra_bodies) =
-            graph.compile(Vec::new(), GraphVarIdentGenerator::default())?;
         let bounds = Ident::new(layer_bounds_ident(output));
         let bounds_decl = quote_declaration! { var<private> #bounds: vec4i; }.to_string();
         let reset = quote_statement! { #bounds = vec4i(0); }.to_string();
@@ -213,7 +223,7 @@ impl BrushMainPipeline {
         let template = include_str!("brush_main.wesl")
             .replace("//CODEGEN_RESOURCES", &declarations)
             .replace("//CODEGEN_BOUNDS", &bounds_decl)
-            .replace("//CODEGEN_GRAPH", &code)
+            .replace("//CODEGEN_GRAPH", &compiled.code)
             .replace("//CODEGEN_RESET_BOUNDS", &reset)
             .replace("//CODEGEN_SAVE_BOUNDS", &save)
             .replace("//CODEGEN_DISPATCH", &dispatch);
@@ -233,7 +243,10 @@ impl BrushMainPipeline {
             output,
         )
         .unwrap_or_default();
-        let extra_bodies = extra_bodies.into_iter().collect::<BTreeMap<_, _>>();
+        let extra_bodies = compiled
+            .extra_shader_bodies
+            .into_iter()
+            .collect::<BTreeMap<_, _>>();
 
         let compile = |is_eval| -> Result<String> {
             let mut shader = template

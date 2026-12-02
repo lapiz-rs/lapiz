@@ -125,7 +125,7 @@ macro_rules! atomic_type {
                 &self,
                 output_name: &str,
                 base_index: usize,
-                ctx: &GraphNodeCodeGenContext,
+                ctx: &mut GraphNodeCodeGenContext,
             ) -> Result<String> {
                 let value = ctx.get_input(base_index)?;
                 let output = Ident::new(output_name.to_string());
@@ -292,7 +292,7 @@ macro_rules! atomic_array_type {
                 &self,
                 output_name: &str,
                 base_index: usize,
-                ctx: &GraphNodeCodeGenContext,
+                ctx: &mut GraphNodeCodeGenContext,
             ) -> Result<String> {
                 let index = ctx.get_input(base_index)?;
                 let value = ctx.get_input(base_index + 1)?;

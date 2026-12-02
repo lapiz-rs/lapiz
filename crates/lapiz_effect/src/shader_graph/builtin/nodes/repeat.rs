@@ -850,7 +850,7 @@ impl GraphNode for RepeatNode {
     fn generate_code(
         &self,
         state: &Self::State,
-        ctx: GraphNodeCodeGenContext<'_>,
+        mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         let locals = state.locals.lock().clone();
         if locals.len() + 1 != ctx.inputs.len() || locals.len() != ctx.outputs.len() {
@@ -930,7 +930,7 @@ impl GraphNode for RepeatNode {
         code.push_str(&format!(
             "for (var {iteration} = 0i; {iteration} < {iterations}; {iteration}++) {{\n"
         ));
-        let (body_output_idents, _, body_code, _) = body
+        let compiled_body = body
             .compile(
                 body_inputs,
                 GraphVarIdentGenerator::new(format!(
@@ -939,13 +939,14 @@ impl GraphNode for RepeatNode {
                 )),
             )
             .map_err(|error| GraphNodeCodeGenError::Custom(error.into()))?;
-        code.push_str(&body_code);
+        ctx.literal_bindings.extend(compiled_body.literal_bindings);
+        code.push_str(&compiled_body.code);
 
         let body_outputs = signature
             .outputs
             .keys()
             .copied()
-            .zip(body_output_idents)
+            .zip(compiled_body.output_idents)
             .collect::<HashMap<_, _>>();
         for local in locals.values() {
             let input_slot_id = next_slots[&local.id];

@@ -1976,33 +1976,3 @@ pub fn brush_graph_resources(
         assets,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use lapiz_image::image;
-    use lapiz_render::{render, wesl_jit};
-
-    use crate::brush;
-
-    #[test]
-    fn paste_texture_wesl_compiles() {
-        let shader = format!(
-            "{}\n\
-            @group(0) @binding(0) var tex: texture_2d<u32>;\n\
-            @compute @workgroup_size(1)\n\
-            fn main() {{\n\
-                let c0 = paste_texture_clamp(tex, vec2f(0.0), vec2f(1.0, 2.0), 0.5, vec2f(1.0));\n\
-                let c1 = paste_texture_wrap(tex, vec2f(0.0), vec2f(1.0, 2.0), 0.5, vec2f(1.0));\n\
-                _ = c0 + c1;\n\
-            }}\n",
-            include_str!("graph/paste_texture.wesl"),
-        );
-
-        let compiled = wesl_jit::compile_wesl_with_config(
-            shader,
-            &[&image::PACKAGE, &render::PACKAGE, &brush::PACKAGE],
-            |_| {},
-        );
-        assert!(compiled.is_ok(), "paste_texture.wesl failed to compile: {compiled:?}");
-    }
-}

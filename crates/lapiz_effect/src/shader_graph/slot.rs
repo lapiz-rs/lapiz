@@ -255,7 +255,7 @@ pub trait GraphValueType: Send + Sync + 'static + DynClone {
         &self,
         output_name: &str,
         base_index: usize,
-        ctx: &GraphNodeCodeGenContext,
+        ctx: &mut GraphNodeCodeGenContext,
     ) -> Result<String> {
         let value = ctx.get_input(base_index)?;
         let output = Ident::new(output_name.to_string());
