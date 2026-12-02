@@ -1,0 +1,396 @@
+id = "4b7f648d-a131-4d60-94a0-a46512fc07f3"
+name = "Gaussian Distribution"
+
+[[graph.nodes]]
+id = "02b860e4-e61a-4b71-9c1e-33078d239fcf"
+position = [586.8135, 639.24164]
+inputs = ["ad8667bd-7d5e-45d5-9cd5-9c82f53f623a", "fde72564-89d8-459a-b2cc-943bb5f6c235"]
+outputs = ["c5005703-893b-4c44-8cda-bee299cee5c1"]
+state = "Subtract"
+
+[graph.nodes.data]
+name = "scalar_math_node"
+
+[[graph.nodes]]
+id = "a59a5f53-bb9a-45af-a834-9a3159a9d58d"
+position = [252.65283, 382.27158]
+inputs = ["c3e6542c-15c0-4f34-8b62-05f42c9243d9", "9264b9c9-3825-4f5b-bbd0-9eebb60ef59a"]
+outputs = ["7ed39377-588e-49d0-998f-74e4f4f3e4ee"]
+state = "Multiply"
+
+[graph.nodes.data]
+name = "scalar_math_node"
+
+[[graph.nodes]]
+id = "da7a8430-676d-43f8-9c85-e8dfcbfa1284"
+position = [1931.5139, 419.919]
+inputs = ["05a038a1-c7ac-4874-826a-4c226795d877"]
+outputs = []
+
+[graph.nodes.data]
+name = "graph_output_node"
+
+[graph.nodes.state]
+name = "Y"
+ty = "f32"
+
+[[graph.nodes]]
+id = "669f1c4d-d9b2-4da9-a337-606a479f2f8c"
+position = [1113.8135, 723.24164]
+inputs = ["254839ce-cef1-4e4b-980c-68218961500d", "108419d7-f4e7-4a49-9f81-05fb67fbd638"]
+outputs = ["055799f9-3cb4-4960-b093-a194e35b4505"]
+state = "Divide"
+
+[graph.nodes.data]
+name = "scalar_math_node"
+
+[[graph.nodes]]
+id = "0e440791-8036-4db0-a06b-24b8b65cec62"
+position = [1357.9204, 581.40247]
+inputs = ["b488ae93-c5b9-45d0-b122-fe273dfe4879"]
+outputs = ["d8b107f2-6fe2-43f7-87a2-37ef52cf949e"]
+state = "Exp"
+
+[graph.nodes.data]
+name = "scalar_math_node"
+
+[[graph.nodes]]
+id = "ed624d61-afee-41d6-9c77-483b2f71fd60"
+position = [246.0, 596.5]
+inputs = []
+outputs = ["12888f29-4095-4c0d-87a8-04209fe29275"]
+
+[graph.nodes.data]
+name = "graph_input_node"
+
+[graph.nodes.state]
+name = "X"
+ty = "f32"
+
+[[graph.nodes]]
+id = "a751639c-852b-41ad-9fce-ff6629d50d88"
+position = [-87.85095, 852.646]
+inputs = ["488ae7e2-ef48-404a-b773-d25eb922bab6", "ac2eeefe-f185-4d44-bae4-76aae5eba9da"]
+outputs = ["ed1200d3-d4e6-4eec-8214-484a28d209d4"]
+state = "Multiply"
+
+[graph.nodes.data]
+name = "scalar_math_node"
+
+[[graph.nodes]]
+id = "6da52c40-4339-4713-b772-e277cc10be97"
+position = [235.40088, 873.72174]
+inputs = ["294022d1-2570-4998-ad82-9c01c4e49ca0", "ca5ffe0d-9458-4a19-af28-c275fad7e9d7"]
+outputs = ["26be0ef4-390a-42a8-889b-822c17c2a9a5"]
+state = "Multiply"
+
+[graph.nodes.data]
+name = "scalar_math_node"
+
+[[graph.nodes]]
+id = "fc2c1f10-3e37-4428-8513-ce6fb2b2be29"
+position = [851.8135, 888.24164]
+inputs = ["f4011fc2-066f-424b-8396-3096ad0412e6", "28bcf8b6-5c6c-4ca5-8c9e-13a560a5f0ec"]
+outputs = ["012b03ed-1d06-49ef-bc5c-fd5a0e98f333"]
+state = "Multiply"
+
+[graph.nodes.data]
+name = "scalar_math_node"
+
+[[graph.nodes]]
+id = "a6238feb-e736-4bb6-a4ed-061336967b25"
+position = [-411.88098, 385.58514]
+inputs = []
+outputs = ["a8edc365-6f1e-4644-91f2-866a1248c0a0"]
+
+[graph.nodes.data]
+name = "graph_input_node"
+
+[graph.nodes.state]
+name = "Sigma"
+ty = "f32"
+
+[[graph.nodes]]
+id = "7cc2ed7d-5fca-4181-81e6-4cf633e404d7"
+position = [244.0, 738.5]
+inputs = []
+outputs = ["a86124c1-a9d2-4877-8647-56636ba9d6f6"]
+
+[graph.nodes.data]
+name = "graph_input_node"
+
+[graph.nodes.state]
+name = "Mu"
+ty = "f32"
+
+[[graph.nodes]]
+id = "4f849f13-e050-4561-b51d-cc5ebd03cb41"
+position = [856.8135, 670.24164]
+inputs = ["9ff26935-ba88-49c2-bd4a-fe450b6fa61f", "70dc4c8e-353b-4437-ab33-a38a5b8685c1"]
+outputs = ["cc479c4f-0460-4298-85ff-3401e78fd886"]
+state = "Multiply"
+
+[graph.nodes.data]
+name = "scalar_math_node"
+
+[[graph.nodes]]
+id = "087f2b83-6fa1-4db2-80ff-23068ab64eee"
+position = [934.3218, 365.78442]
+inputs = ["c7210db9-75ea-4a1b-abb9-bc3e16616c83", "c3e5e341-9ba1-4872-aa5d-4462812bb125"]
+outputs = ["1d06987b-9624-414d-aec9-244f952e29ef"]
+state = "Divide"
+
+[graph.nodes.data]
+name = "scalar_math_node"
+
+[[graph.nodes]]
+id = "3a47ad6c-685d-4824-8e36-638aeaa7a0c0"
+position = [1637.1165, 406.26263]
+inputs = ["fec6fbd4-0f7e-42ae-b974-b8e4cba34ed8", "50a7bdc2-3b43-4e1d-bc0d-389400730447"]
+outputs = ["d5787333-953a-402a-8b51-13ce94d1df1f"]
+state = "Multiply"
+
+[graph.nodes.data]
+name = "scalar_math_node"
+
+[graph.inputs.fde72564-89d8-459a-b2cc-943bb5f6c235]
+connected = "a86124c1-a9d2-4877-8647-56636ba9d6f6"
+data = 0.0
+
+[graph.inputs.fde72564-89d8-459a-b2cc-943bb5f6c235.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.254839ce-cef1-4e4b-980c-68218961500d]
+connected = "cc479c4f-0460-4298-85ff-3401e78fd886"
+data = 0.0
+
+[graph.inputs.254839ce-cef1-4e4b-980c-68218961500d.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.50a7bdc2-3b43-4e1d-bc0d-389400730447]
+connected = "d8b107f2-6fe2-43f7-87a2-37ef52cf949e"
+data = 0.0
+
+[graph.inputs.50a7bdc2-3b43-4e1d-bc0d-389400730447.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.294022d1-2570-4998-ad82-9c01c4e49ca0]
+connected = "ed1200d3-d4e6-4eec-8214-484a28d209d4"
+data = 0.0
+
+[graph.inputs.294022d1-2570-4998-ad82-9c01c4e49ca0.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.70dc4c8e-353b-4437-ab33-a38a5b8685c1]
+connected = "c5005703-893b-4c44-8cda-bee299cee5c1"
+data = 0.0
+
+[graph.inputs.70dc4c8e-353b-4437-ab33-a38a5b8685c1.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.ca5ffe0d-9458-4a19-af28-c275fad7e9d7]
+data = 2.0
+
+[graph.inputs.ca5ffe0d-9458-4a19-af28-c275fad7e9d7.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.c3e5e341-9ba1-4872-aa5d-4462812bb125]
+connected = "7ed39377-588e-49d0-998f-74e4f4f3e4ee"
+data = 1.0
+
+[graph.inputs.c3e5e341-9ba1-4872-aa5d-4462812bb125.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.9264b9c9-3825-4f5b-bbd0-9eebb60ef59a]
+data = 2.509999990463257
+
+[graph.inputs.9264b9c9-3825-4f5b-bbd0-9eebb60ef59a.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.c3e6542c-15c0-4f34-8b62-05f42c9243d9]
+connected = "a8edc365-6f1e-4644-91f2-866a1248c0a0"
+data = 0.0
+
+[graph.inputs.c3e6542c-15c0-4f34-8b62-05f42c9243d9.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.9ff26935-ba88-49c2-bd4a-fe450b6fa61f]
+connected = "c5005703-893b-4c44-8cda-bee299cee5c1"
+data = 0.0
+
+[graph.inputs.9ff26935-ba88-49c2-bd4a-fe450b6fa61f.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.b488ae93-c5b9-45d0-b122-fe273dfe4879]
+connected = "055799f9-3cb4-4960-b093-a194e35b4505"
+data = 0.0
+
+[graph.inputs.b488ae93-c5b9-45d0-b122-fe273dfe4879.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.108419d7-f4e7-4a49-9f81-05fb67fbd638]
+connected = "012b03ed-1d06-49ef-bc5c-fd5a0e98f333"
+data = 1.0
+
+[graph.inputs.108419d7-f4e7-4a49-9f81-05fb67fbd638.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.c7210db9-75ea-4a1b-abb9-bc3e16616c83]
+data = 1.0
+
+[graph.inputs.c7210db9-75ea-4a1b-abb9-bc3e16616c83.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.488ae7e2-ef48-404a-b773-d25eb922bab6]
+connected = "a8edc365-6f1e-4644-91f2-866a1248c0a0"
+data = 0.0
+
+[graph.inputs.488ae7e2-ef48-404a-b773-d25eb922bab6.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.ad8667bd-7d5e-45d5-9cd5-9c82f53f623a]
+connected = "12888f29-4095-4c0d-87a8-04209fe29275"
+data = 0.0
+
+[graph.inputs.ad8667bd-7d5e-45d5-9cd5-9c82f53f623a.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.fec6fbd4-0f7e-42ae-b974-b8e4cba34ed8]
+connected = "1d06987b-9624-414d-aec9-244f952e29ef"
+data = 0.0
+
+[graph.inputs.fec6fbd4-0f7e-42ae-b974-b8e4cba34ed8.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.f4011fc2-066f-424b-8396-3096ad0412e6]
+connected = "26be0ef4-390a-42a8-889b-822c17c2a9a5"
+data = 1.0
+
+[graph.inputs.f4011fc2-066f-424b-8396-3096ad0412e6.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.28bcf8b6-5c6c-4ca5-8c9e-13a560a5f0ec]
+data = -1.0
+
+[graph.inputs.28bcf8b6-5c6c-4ca5-8c9e-13a560a5f0ec.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.ac2eeefe-f185-4d44-bae4-76aae5eba9da]
+connected = "a8edc365-6f1e-4644-91f2-866a1248c0a0"
+data = 0.0
+
+[graph.inputs.ac2eeefe-f185-4d44-bae4-76aae5eba9da.metadata]
+allow_beyond_range = true
+logarithmic = false
+max = 10.0
+min = -10.0
+step = 0.009999999776482582
+
+[graph.inputs.05a038a1-c7ac-4874-826a-4c226795d877]
+connected = "d5787333-953a-402a-8b51-13ce94d1df1f"
+data = 0.0
+
+[graph.inputs.05a038a1-c7ac-4874-826a-4c226795d877.metadata]
+allow_beyond_range = false
+logarithmic = false
+max = 100.0
+min = 0.0
+step = 1.0
+
+[graph.outputs.26be0ef4-390a-42a8-889b-822c17c2a9a5]
+
+[graph.outputs.ed1200d3-d4e6-4eec-8214-484a28d209d4]
+
+[graph.outputs.a8edc365-6f1e-4644-91f2-866a1248c0a0]
+
+[graph.outputs.a86124c1-a9d2-4877-8647-56636ba9d6f6]
+
+[graph.outputs.1d06987b-9624-414d-aec9-244f952e29ef]
+
+[graph.outputs.7ed39377-588e-49d0-998f-74e4f4f3e4ee]
+
+[graph.outputs.012b03ed-1d06-49ef-bc5c-fd5a0e98f333]
+
+[graph.outputs.d5787333-953a-402a-8b51-13ce94d1df1f]
+
+[graph.outputs.055799f9-3cb4-4960-b093-a194e35b4505]
+
+[graph.outputs.12888f29-4095-4c0d-87a8-04209fe29275]
+
+[graph.outputs.c5005703-893b-4c44-8cda-bee299cee5c1]
+
+[graph.outputs.cc479c4f-0460-4298-85ff-3401e78fd886]
+
+[graph.outputs.d8b107f2-6fe2-43f7-87a2-37ef52cf949e]
