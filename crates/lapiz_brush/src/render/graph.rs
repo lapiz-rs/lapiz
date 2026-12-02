@@ -66,10 +66,20 @@ use wgpu::{Buffer, Device, Queue, util::DeviceExt as _};
 use crate::render::ComputedPenInput;
 
 /// Foreground and background RGBA colors supplied as built-in uniforms when rendering a brush stroke.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(default)]
 pub struct CanvasResources {
     pub foreground_color: Vec4,
     pub background_color: Vec4,
+}
+
+impl Default for CanvasResources {
+    fn default() -> Self {
+        Self {
+            foreground_color: Vec4::ONE,
+            background_color: Vec4::ZERO,
+        }
+    }
 }
 
 pub const SPACING_OUTPUT: &str = "spacing";
