@@ -237,6 +237,7 @@ impl BrushEngine for LapizBrushEngine {
                 );
                 effect_mut(&mut self.selected.instance, self.active_slot)
                     .update(message, self.selected.resources.get(self.active_slot));
+                self.dirty = true;
                 if affects_preview {
                     self.preview_revision = self.preview_revision.wrapping_add(1);
                 }
