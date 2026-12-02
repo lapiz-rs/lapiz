@@ -603,8 +603,9 @@ fn repeat_schema_editor_view(
     let type_names = resources
         .type_registry
         .all_types()
-        .keys()
-        .map(|id| id.id.clone())
+        .iter()
+        .filter(|(_, ty)| ty.wgsl_variable_type_name().is_some())
+        .map(|(id, _)| id.id.clone())
         .collect::<Vec<_>>();
     let draft = state.schema_draft.as_ref().expect("editor must be open");
 
@@ -864,6 +865,15 @@ impl GraphNode for RepeatNode {
         let mut current = HashMap::with_capacity(locals.len());
         let mut code = String::new();
         for (index, local) in locals.values().enumerate() {
+            if local.ty.wgsl_variable_type_name().is_none() {
+                return Err(anyhow!(
+                    "Repeat variable '{}' has non-value type '{}' which cannot be used as a loop local",
+                    local.name,
+                    local.ty.id().id
+                )
+                .into());
+            }
+
             let value = Ident::new(ctx.ident_generator.next_output());
             let input = ctx.get_input(index + 1)?;
             code.push_str(&quote_statement! { var #value = #input; }.to_string());
