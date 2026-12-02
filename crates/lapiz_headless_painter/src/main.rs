@@ -1,7 +1,6 @@
 use std::{
     fs::{self, File},
     path::Path,
-    sync::Arc,
 };
 
 use anyhow::{Context as _, Result, anyhow, bail};
@@ -11,28 +10,25 @@ use glam::{IVec2, UVec2};
 use image::{GenericImageView as _, Rgba, RgbaImage};
 use lapiz_abr_bridge::AbrBridgePlugin;
 use lapiz_assets::{
-    AssetAppExt as _, AssetsPlugin,
-    asset::{Asset as _, UntypedAssetId},
-    index_db::UntypedAssetFilter,
-    loader::AssetSerializer as _,
-    store::AssetRegistry,
+    AssetAppExt as _, AssetsPlugin, asset::UntypedAssetId, index_db::UntypedAssetFilter,
 };
 use lapiz_brush::{
-    asset::{BrushPreset, BrushPresetSerializer},
+    BrushPlugin,
+    asset::BrushPreset,
+    engine::BrushEngineRegistryExt as _,
     instance::BrushPresetInstance,
     render::stroke_preview::{predefined_curve_samples, render_stroke_on_target_with},
 };
+use lapiz_canvas::tool::ToolsPlugin;
 use lapiz_effect::{EffectPlugin, shader_graph::ShaderGraphPlugin};
 use lapiz_image::{
     ImagePlugin,
     texel::TexelType,
     tile::{DynamicLayerStorage, GpuLayerInfo, GpuTileInfo, GpuTileStorage},
 };
-use lapiz_photoshop_brush_engine::{
-    asset::PhotoshopBrushSerializer, parameter::PhotoshopBrushPreset,
-};
+use lapiz_photoshop_brush_engine::PhotoshopBrushPlugin;
 use lapiz_render::{RenderPlugin, render_context::RenderContextAppExt as _};
-use lapiz_runtime::{Runtime, plugin::Plugin, renderer::global_render_context};
+use lapiz_runtime::{Runtime, global::Globals, plugin::Plugin, renderer::global_render_context};
 use wgpu::{
     Device, Extent3d, Origin3d, Queue, TexelCopyTextureInfo, TextureAspect, TextureDescriptor,
     TextureDimension, TextureUsages, util::DeviceExt as _,
@@ -79,7 +75,7 @@ async fn run(cli: Cli) -> Result<()> {
     let device = globals.render_device();
     let queue = globals.render_queue();
 
-    let (preset, asset_id) = load_brush(&cli.brush, assets)?;
+    let (preset, asset_id) = load_brush(&cli.brush, globals)?;
     let (maybe_instance, errors) = BrushPresetInstance::new(&preset, asset_id, assets.clone());
     if !errors.is_empty() {
         log::warn!(
@@ -167,19 +163,15 @@ fn build_headless_runtime(assets_dir: &Path) -> Runtime {
         Box::new(RenderPlugin),
         Box::new(ShaderGraphPlugin),
         Box::new(EffectPlugin),
+        Box::new(ToolsPlugin),
         Box::new(ImagePlugin),
+        Box::new(BrushPlugin),
+        Box::new(PhotoshopBrushPlugin),
     ];
 
     for plugin in &plugins {
         plugin.build(&mut runtime);
     }
-
-    runtime
-        .globals_mut()
-        .add_asset_serializer::<BrushPresetSerializer>();
-    runtime
-        .globals_mut()
-        .add_asset_serializer::<PhotoshopBrushSerializer>();
 
     for plugin in plugins {
         plugin.finish(&mut runtime);
@@ -209,40 +201,30 @@ fn load_canvas_background(cli: &Cli) -> Result<(UVec2, Option<RgbaImage>)> {
 
 fn load_brush(
     spec: &BrushSpec,
-    assets: &AssetRegistry,
-) -> Result<(Arc<BrushPreset>, Option<UntypedAssetId>)> {
-    match spec {
+    globals: &Globals,
+) -> Result<(BrushPreset, Option<UntypedAssetId>)> {
+    let assets = globals.assets();
+    let engines = globals.brush_engine_registry();
+
+    let (engine, asset_id) = match spec {
         BrushSpec::File(path) => {
-            let ext = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(str::to_ascii_lowercase)
-                .unwrap_or_default();
+            let serializer = assets.serializers().get_for_path(path)?;
+            let factory = engines.find_by_asset_type(serializer.asset_type_name())?;
             let mut file = File::open(path)
                 .with_context(|| format!("Failed to open brush file '{}'", path.display()))?;
-
-            if ext == BrushPresetSerializer::file_extension() {
-                let preset = BrushPresetSerializer.read(path, &mut file)?;
-                Ok((Arc::new(preset), None))
-            } else if ext == PhotoshopBrushSerializer::file_extension() {
-                let ps_brush = PhotoshopBrushSerializer.read(path, &mut file)?;
-                let preset = ps_brush.compile()?;
-                Ok((Arc::new(preset), None))
-            } else {
-                bail!(
-                    "Unsupported brush file extension '.{ext}' for '{}' (expected '.{}' or '.{}')",
-                    path.display(),
-                    BrushPresetSerializer::file_extension(),
-                    PhotoshopBrushSerializer::file_extension()
-                );
-            }
+            let asset = serializer.read(path, &mut file)?;
+            (factory.load_brush(asset.as_ref(), None, assets)?, None)
         }
         BrushSpec::AssetId(asset_id) => {
             let metadata = assets
                 .index_db()
                 .get_asset(asset_id)
                 .with_context(|| format!("Brush asset '{asset_id}' not found in asset registry"))?;
-            load_brush_from_asset_metadata(metadata.asset_id, &metadata.ty, assets)
+            let factory = engines.find_by_asset_type(&metadata.ty)?;
+            (
+                factory.load_brush_from_assets(metadata.asset_id, assets)?,
+                Some(metadata.asset_id),
+            )
         }
         BrushSpec::BundlePath {
             bundle_id,
@@ -260,32 +242,15 @@ fn load_brush(
                     anyhow!("Brush asset '{relative_path}' not found in bundle '{bundle_id}'")
                 })?;
 
-            load_brush_from_asset_metadata(matched.asset_id, &matched.ty, assets)
+            let factory = engines.find_by_asset_type(&matched.ty)?;
+            (
+                factory.load_brush_from_assets(matched.asset_id, assets)?,
+                Some(matched.asset_id),
+            )
         }
-    }
-}
+    };
 
-fn load_brush_from_asset_metadata(
-    asset_id: UntypedAssetId,
-    asset_ty: &str,
-    assets: &AssetRegistry,
-) -> Result<(Arc<BrushPreset>, Option<UntypedAssetId>)> {
-    if asset_ty == BrushPreset::TYPE_NAME {
-        let preset = assets.handle(asset_id.into_typed::<BrushPreset>())?.get()?;
-        Ok((preset, Some(asset_id)))
-    } else if asset_ty == PhotoshopBrushPreset::TYPE_NAME {
-        let ps_brush = assets
-            .handle(asset_id.into_typed::<PhotoshopBrushPreset>())?
-            .get()?;
-        let preset = ps_brush.compile()?;
-        Ok((Arc::new(preset), Some(asset_id)))
-    } else {
-        bail!(
-            "Asset '{asset_id}' has unsupported type '{asset_ty}' (expected '{}' or '{}')",
-            BrushPreset::TYPE_NAME,
-            PhotoshopBrushPreset::TYPE_NAME
-        );
-    }
+    Ok((engine.compile_brush(globals)?, asset_id))
 }
 
 fn upload_rgba_image_to_layer(

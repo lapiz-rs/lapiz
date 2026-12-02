@@ -3738,6 +3738,7 @@ dependencies = [
  "lapiz_abr_bridge",
  "lapiz_assets",
  "lapiz_brush",
+ "lapiz_canvas",
  "lapiz_dirs",
  "lapiz_effect",
  "lapiz_image",

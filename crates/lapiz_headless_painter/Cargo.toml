@@ -15,6 +15,7 @@ image.workspace = true
 lapiz_abr_bridge.workspace = true
 lapiz_assets.workspace = true
 lapiz_brush.workspace = true
+lapiz_canvas.workspace = true
 lapiz_dirs.workspace = true
 lapiz_effect.workspace = true
 lapiz_image.workspace = true
