@@ -39,6 +39,7 @@ use lapiz_render::{
     storage_buffer::StorageBuffer,
 };
 use lapiz_runtime::global::Globals;
+use lapiz_utils::log_err::LogErr;
 use log::warn;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -198,7 +199,7 @@ impl CanvasBrushPresetOperator {
         }
 
         if self.renderer.is_none() {
-            let compiled = self
+            let Ok(compiled) = self
                 .instance
                 .compile(
                     session.target_layer_format,
@@ -206,7 +207,10 @@ impl CanvasBrushPresetOperator {
                     &self.device,
                     &self.queue,
                 )
-                .expect("Failed to compile brush preset");
+                .logged_err()
+            else {
+                return Task::none();
+            };
             self.renderer = Some(BrushPresetRenderer::new(
                 compiled,
                 session.target_layer_format,
