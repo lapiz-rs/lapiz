@@ -157,8 +157,8 @@ fn build_headless_runtime(assets_dir: &Path) -> Runtime {
     let mut runtime = Runtime::default();
     runtime.add_global_instance(global_render_context());
 
-    let plugins: Vec<Box<dyn Plugin>> = vec![
-        Box::new(AssetsPlugin::new(assets_dir)),
+    let plugins = vec![
+        Box::new(AssetsPlugin::new(assets_dir)) as Box<dyn Plugin>,
         Box::new(AbrBridgePlugin),
         Box::new(RenderPlugin),
         Box::new(ShaderGraphPlugin),
