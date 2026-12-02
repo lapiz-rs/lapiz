@@ -972,7 +972,7 @@ impl GraphNode for BlendWithInputNode {
         let load_selection = Ident::new(layer_load_ident(SELECTION_BUILTIN));
         Ok(format!(
             "
-            let {selection_opacity} = select(1.0, {load_selection}(vec2f(dispatch_index)), {in_selection});
+            let {selection_opacity} = select(1.0, {load_selection}(dispatch_index), {in_selection});
             let {color_with_opacity} = vec4f({color}.rgb, {color}.a * {opacity} * {selection_opacity});
             let {output} = image::blend_modes::{}({color_with_opacity}, main_accumulate_load(dispatch_index));
             ",
