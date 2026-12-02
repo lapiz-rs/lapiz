@@ -39,7 +39,7 @@ use lapiz_render::{
     storage_buffer::StorageBuffer,
 };
 use lapiz_runtime::global::Globals;
-use lapiz_utils::log_err::LogErr;
+use lapiz_utils::log_err::LogErr as _;
 use log::warn;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
