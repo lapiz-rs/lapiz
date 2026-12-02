@@ -56,8 +56,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use wesl::syntax::{
     BinaryExpression, BinaryOperator, Declaration, DeclarationKind, Expression, FunctionCall,
-    Ident, ModulePath, NamedComponentExpression, PathOrigin, Span, Spanned, Statement,
-    TypeExpression,
+    Ident, LiteralExpression, ModulePath, NamedComponentExpression, PathOrigin, Span, Spanned,
+    Statement, TypeExpression,
 };
 use wesl_quote::quote_statement;
 use wgpu::{Buffer, Device, Queue, util::DeviceExt as _};
@@ -972,7 +972,7 @@ impl GraphNode for BlendWithInputNode {
         let load_selection = Ident::new(layer_load_ident(SELECTION_BUILTIN));
         Ok(format!(
             "
-            let {selection_opacity} = select(1.0, {load_selection}(dispatch_index), {in_selection});
+            let {selection_opacity} = select(1.0, {load_selection}(dispatch_index), {in_selection} && {HAS_SELECTION_BUILTIN} != 0u);
             let {color_with_opacity} = vec4f({color}.rgb, {color}.a * {opacity} * {selection_opacity});
             let {output} = image::blend_modes::{}({color_with_opacity}, main_accumulate_load(dispatch_index));
             ",
@@ -1377,8 +1377,9 @@ impl StatelessCommonGraphNode for SelectionMaskNode {
         let input = ctx.get_input(0)?;
         let output = ctx.get_output(0)?;
         let load = Ident::new(layer_load_ident(SELECTION_BUILTIN));
+        let has_selection = Ident::new(HAS_SELECTION_BUILTIN.to_string());
         Ok(quote_statement! {
-            let #output = #load(vec2i(#input));
+            let #output = select(1.0, #load(vec2i(#input)), #has_selection != 0u);
         }
         .to_string())
     }
