@@ -241,7 +241,7 @@ impl StatelessCommonGraphNode for PenPositionNode {
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         Ok(format!(
-            "let {} = brush_sample.position;\n",
+            "let {} = {BRUSH_SAMPLE_BUILTIN}.position;\n",
             ctx.get_output(0)?
         ))
     }
@@ -274,7 +274,7 @@ impl StatelessCommonGraphNode for PenPressureNode {
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         Ok(format!(
-            "let {} = brush_sample.pressure;\n",
+            "let {} = {BRUSH_SAMPLE_BUILTIN}.pressure;\n",
             ctx.get_output(0)?
         ))
     }
@@ -306,7 +306,7 @@ impl StatelessCommonGraphNode for PenTiltNode {
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!("let {} = brush_sample.tilt;\n", ctx.get_output(0)?))
+        Ok(format!("let {} = {BRUSH_SAMPLE_BUILTIN}.tilt;\n", ctx.get_output(0)?))
     }
 }
 
@@ -340,7 +340,7 @@ impl StatelessCommonGraphNode for PenAngleNode {
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         Ok(format!(
-            "let {} = brush_sample.angle.x;\nlet {} = brush_sample.angle.y;\n",
+            "let {} = {BRUSH_SAMPLE_BUILTIN}.angle.x;\nlet {} = {BRUSH_SAMPLE_BUILTIN}.angle.y;\n",
             ctx.get_output(0)?,
             ctx.get_output(1)?
         ))
@@ -377,7 +377,7 @@ impl StatelessCommonGraphNode for DrawDirectionNode {
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         Ok(format!(
-            "let {} = brush_sample.draw_direction_angle;\nlet {} = brush_sample.draw_direction_vec;\n",
+            "let {} = {BRUSH_SAMPLE_BUILTIN}.draw_direction_angle;\nlet {} = {BRUSH_SAMPLE_BUILTIN}.draw_direction_vec;\n",
             ctx.get_output(0)?,
             ctx.get_output(1)?
         ))
@@ -411,7 +411,7 @@ impl StatelessCommonGraphNode for DabIndexNode {
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         Ok(format!(
-            "let {} = i32(brush_sample.dab_index);",
+            "let {} = i32({BRUSH_SAMPLE_BUILTIN}.dab_index);",
             ctx.get_output(0)?
         ))
     }
@@ -444,7 +444,7 @@ impl StatelessCommonGraphNode for StrokeDistanceNode {
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         Ok(format!(
-            "let {} = brush_sample.stroke_distance;",
+            "let {} = {BRUSH_SAMPLE_BUILTIN}.stroke_distance;",
             ctx.get_output(0)?
         ))
     }
@@ -653,7 +653,7 @@ impl StatelessCommonGraphNode for TimeNode {
         mut ctx: GraphNodeCodeGenContext<'_>,
     ) -> Result<String, GraphNodeCodeGenError> {
         Ok(format!(
-            "let {} = brush_sample.time.now;\nlet {} = brush_sample.time.stroke_begin;\n",
+            "let {} = {BRUSH_SAMPLE_BUILTIN}.time.now;\nlet {} = {BRUSH_SAMPLE_BUILTIN}.time.stroke_begin;\n",
             ctx.get_output(0)?,
             ctx.get_output(1)?
         ))
