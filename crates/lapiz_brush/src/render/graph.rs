@@ -1286,11 +1286,6 @@ impl StatelessCommonGraphNode for EllipticalMaskNode {
                 .allow_beyond_range(),
         );
         vec![
-            GraphDefaultInputSlot::new::<Vec2FType>(
-                "sample_position".into(),
-                Vec2::ZERO,
-                position_metadata.clone(),
-            ),
             GraphDefaultInputSlot::new::<Vec2FType>("center".into(), Vec2::ZERO, position_metadata),
             GraphDefaultInputSlot::new::<Vec2FType>(
                 "radii".into(),
@@ -1322,8 +1317,7 @@ impl StatelessCommonGraphNode for EllipticalMaskNode {
     ) -> Result<String, GraphNodeCodeGenError> {
         let mask = ctx.ident_generator.next_output();
         Ok(format!(
-            "let {mask} = elliptical_mask({}, {}, {}, {});\nlet {} = {mask}.value;\nlet {} = {mask}.bounds;\n",
-            ctx.get_input(0)?,
+            "let {mask} = elliptical_mask(vec2f(dispatch_index), {}, {}, {});\nlet {} = {mask}.value;\nlet {} = {mask}.bounds;\n",
             ctx.get_input(1)?,
             ctx.get_input(2)?,
             ctx.get_input(3)?,
