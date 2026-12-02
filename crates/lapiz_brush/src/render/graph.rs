@@ -22,7 +22,7 @@ use lapiz_effect::{
             nodes::pass_io::PassInputNode,
             types::{
                 compound::{ColorMetadata, ColorType, RectMetadata, RectType},
-                handle::LayerType,
+                handle::{LayerType, TextureReference, TextureType},
                 layer_load_ident,
                 primitive::{BoolType, F32Metadata, F32Type, I32Type, U32Type},
                 vector::{ComponentMetadata, Vec2FType},
@@ -44,6 +44,7 @@ use lapiz_effect::{
         variable::GraphTypeRegistry,
     },
 };
+use lapiz_i18n::t;
 use lapiz_image::{blend_modes::BlendMode, texel::TexelType};
 use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
@@ -1340,6 +1341,163 @@ impl StatelessCommonGraphNode for EllipticalMaskNode {
     }
 }
 
+/// Out-of-bounds sampling mode for [`PasteTextureNode`].
+#[derive(Clone, Copy, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub enum PasteTextureMode {
+    Clamp,
+    #[default]
+    Wrap,
+}
+
+impl PasteTextureMode {
+    const ALL: [Self; 2] = [Self::Clamp, Self::Wrap];
+}
+
+impl fmt::Display for PasteTextureMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Clamp => f.write_str(&t!("clamp")),
+            Self::Wrap => f.write_str(&t!("wrap")),
+        }
+    }
+}
+
+/// Persisted state for [`PasteTextureNode`], storing the selected [`PasteTextureMode`].
+#[derive(Clone, Default, Deserialize, Serialize)]
+pub struct PasteTextureNodeState {
+    pub mode: PasteTextureMode,
+}
+
+/// UI message for [`PasteTextureNode`].
+#[derive(Clone)]
+pub enum PasteTextureNodeMessage {
+    ModeChanged(PasteTextureMode),
+    LiteralUpdate(ErasedGraphLiteralUpdateMessage),
+}
+
+/// Shader graph node that pastes a [`TextureType`] onto the canvas with offset, rotation, and scale.
+#[derive(Clone, Default)]
+pub struct PasteTextureNode;
+
+impl GraphNode for PasteTextureNode {
+    type State = PasteTextureNodeState;
+    type Message = PasteTextureNodeMessage;
+
+    fn extra_shader_body(&self, _: &Self::State, mut ctx: GraphNodeInjectShaderBodyContext<'_>) {
+        ctx.inject_extra_body(BrushNodeShaderBody {
+            node: GraphNode::id(self),
+            source: include_str!("graph/paste_texture.wesl"),
+        });
+    }
+
+    fn id(&self) -> &'static str {
+        "paste_texture_node"
+    }
+
+    fn default_state(&self, _: GraphNodeDefaultStateContext<'_>) -> Self::State {
+        Self::State::default()
+    }
+
+    fn header_hue_chroma(&self) -> (f32, f32) {
+        random_oklch_hue_chroma!(PasteTextureNode)
+    }
+
+    fn create_inputs(
+        &self,
+        _: &Self::State,
+        _: GraphNodeCreateSlotsContext<'_>,
+    ) -> Vec<GraphDefaultInputSlot> {
+        vec![
+            GraphDefaultInputSlot::new::<TextureType>("texture".into(), TextureReference::NULL, ()),
+            GraphDefaultInputSlot::new::<Vec2FType>(
+                "offset".into(),
+                Vec2::ZERO,
+                ComponentMetadata::new(
+                    F32Metadata::new(-1000.0, 1000.0)
+                        .step(1.0)
+                        .allow_beyond_range(),
+                ),
+            ),
+            GraphDefaultInputSlot::new::<F32Type>(
+                "rotation".into(),
+                0.0,
+                F32Metadata::new(-PI, PI).allow_beyond_range(),
+            ),
+            GraphDefaultInputSlot::new::<Vec2FType>(
+                "scale".into(),
+                Vec2::ONE,
+                ComponentMetadata::new(
+                    F32Metadata::new(0.01, 10.0)
+                        .logarithmic()
+                        .allow_beyond_range(),
+                ),
+            ),
+        ]
+    }
+
+    fn create_outputs(
+        &self,
+        _: &Self::State,
+        _: GraphNodeCreateSlotsContext<'_>,
+    ) -> Vec<GraphDefaultOutputSlot> {
+        vec![GraphDefaultOutputSlot::new::<ColorType>("color".into())]
+    }
+
+    fn view<'a>(
+        &self,
+        state: &'a Self::State,
+        ctx: GraphNodeViewContext<'a>,
+    ) -> GraphElement<'a, Self::Message> {
+        ctx.view_all_slots_with_header(
+            combo_box(
+                PasteTextureMode::ALL.to_vec(),
+                Some(state.mode),
+                PasteTextureNodeMessage::ModeChanged,
+            )
+            .width(iced_core::Length::Fill),
+            PasteTextureNodeMessage::LiteralUpdate,
+        )
+    }
+
+    fn update(
+        &self,
+        state: &mut Self::State,
+        message: Self::Message,
+        mut ctx: GraphNodeUpdateContext<'_>,
+    ) {
+        match message {
+            PasteTextureNodeMessage::ModeChanged(mode) => state.mode = mode,
+            PasteTextureNodeMessage::LiteralUpdate(message) => ctx.update_literal(message),
+        }
+    }
+
+    fn generate_code(
+        &self,
+        state: &Self::State,
+        mut ctx: GraphNodeCodeGenContext<'_>,
+    ) -> Result<String, GraphNodeCodeGenError> {
+        let texture = ctx.get_input(0)?;
+        let offset = ctx.get_input(1)?;
+        let rotation = ctx.get_input(2)?;
+        let scale = ctx.get_input(3)?;
+        let output = ctx.get_output(0)?;
+
+        let fn_ident = Ident::new(
+            match state.mode {
+                PasteTextureMode::Clamp => "paste_texture_clamp",
+                PasteTextureMode::Wrap => "paste_texture_wrap",
+            }
+            .to_string(),
+        );
+        Ok(format!(
+            "{}\n",
+            quote_statement! {
+                let #output = #fn_ident(#texture, vec2f(dispatch_index), #offset, #rotation, #scale);
+            }
+        ))
+    }
+}
+
 /// Shader graph node that samples the canvas selection mask value at a given pixel position.
 #[derive(Default, Clone)]
 pub struct SelectionMaskNode;
@@ -1719,6 +1877,7 @@ pub fn main_graph_nodes() -> GraphNodeRegistry {
     nodes.register::<StrokeBoundsNode>();
     nodes.register::<AccumulateBoundsNode>();
     nodes.register::<EllipticalMaskNode>();
+    nodes.register::<PasteTextureNode>();
     nodes.register::<BlendWithInputNode>();
     nodes.register::<BlendWithLayerNode>();
     nodes.register::<SelectionMaskNode>();
@@ -1736,6 +1895,7 @@ pub fn postprocess_graph_nodes() -> GraphNodeRegistry {
     nodes.register::<CurrentPixelColorNode>();
     nodes.register::<StrokeBoundsNode>();
     nodes.register::<EllipticalMaskNode>();
+    nodes.register::<PasteTextureNode>();
     nodes.register::<BlendWithInputNode>();
     nodes.register::<BlendWithLayerNode>();
     nodes.register::<SelectionMaskNode>();
@@ -1814,5 +1974,35 @@ pub fn brush_graph_resources(
         type_registry: BRUSH_GRAPH_TYPES.clone(),
         node_registry: registry,
         assets,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lapiz_image::image;
+    use lapiz_render::{render, wesl_jit};
+
+    use crate::brush;
+
+    #[test]
+    fn paste_texture_wesl_compiles() {
+        let shader = format!(
+            "{}\n\
+            @group(0) @binding(0) var tex: texture_2d<u32>;\n\
+            @compute @workgroup_size(1)\n\
+            fn main() {{\n\
+                let c0 = paste_texture_clamp(tex, vec2f(0.0), vec2f(1.0, 2.0), 0.5, vec2f(1.0));\n\
+                let c1 = paste_texture_wrap(tex, vec2f(0.0), vec2f(1.0, 2.0), 0.5, vec2f(1.0));\n\
+                _ = c0 + c1;\n\
+            }}\n",
+            include_str!("graph/paste_texture.wesl"),
+        );
+
+        let compiled = wesl_jit::compile_wesl_with_config(
+            shader,
+            &[&image::PACKAGE, &render::PACKAGE, &brush::PACKAGE],
+            |_| {},
+        );
+        assert!(compiled.is_ok(), "paste_texture.wesl failed to compile: {compiled:?}");
     }
 }

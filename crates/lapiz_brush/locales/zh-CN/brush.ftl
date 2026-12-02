@@ -66,6 +66,7 @@ direction = 方向
 dst_color = 目标色
 mask = 遮罩
 mask_value = 遮罩值
+offset = 偏移
 opacity = 不透明度
 position = 位置
 pressure = 压力

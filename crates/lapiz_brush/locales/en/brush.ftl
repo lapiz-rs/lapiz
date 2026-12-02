@@ -66,6 +66,7 @@ direction = Direction
 dst_color = Dst Color
 mask = Mask
 mask_value = Mask Value
+offset = Offset
 opacity = Opacity
 position = Position
 pressure = Pressure
