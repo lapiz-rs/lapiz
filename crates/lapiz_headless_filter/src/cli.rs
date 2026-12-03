@@ -97,7 +97,7 @@ mod tests {
     use lapiz_assets::{asset::UntypedAssetId, bundle::BundleId};
     use uuid::Uuid;
 
-    use super::{Cli, FilterSpec};
+    use crate::cli::{Cli, FilterSpec};
 
     #[test]
     fn parses_filter_spec_variants() {

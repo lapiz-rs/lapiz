@@ -369,7 +369,7 @@ mod tests {
     use wesl::syntax::*;
     use wesl_quote::quote_statement;
 
-    use super::{DeclList, ModuleTemplate, StmtList, wgsl_decls, wgsl_stmts};
+    use crate::codegen::{DeclList, ModuleTemplate, StmtList, wgsl_decls, wgsl_stmts};
 
     #[test]
     fn wgsl_stmts_produces_flat_statements_without_braces() {

@@ -170,8 +170,10 @@ mod tests {
     )]
     use wesl::syntax::*;
 
-    use super::JitCompiler;
-    use crate::codegen::{ModuleTemplate, wgsl_stmts};
+    use crate::{
+        codegen::{ModuleTemplate, wgsl_stmts},
+        jit::JitCompiler,
+    };
 
     #[test]
     fn compiles_with_virtual_module_and_multi_variant_features() {

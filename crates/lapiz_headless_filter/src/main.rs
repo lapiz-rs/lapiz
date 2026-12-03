@@ -391,7 +391,7 @@ mod tests {
     use image::Rgba;
     use lapiz_image::tile::GpuTileStorage;
 
-    use super::compose_filter_output;
+    use crate::compose_filter_output;
 
     fn make_tile_with_pixels(pixels: &[(usize, usize, [u8; 4])]) -> Vec<u8> {
         let tile_size = GpuTileStorage::TILE_SIZE as usize;
