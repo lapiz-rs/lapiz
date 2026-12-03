@@ -5,10 +5,11 @@ use lapiz_i18n::Translated;
 use lapiz_widgets::combo_box;
 use parse_display::Display;
 use serde::{Deserialize, Serialize};
-use wesl::syntax::{
-    BinaryExpression, BinaryOperator, Declaration, DeclarationKind, Expression, FunctionCall,
-    Ident, Span, Spanned, Statement, TypeExpression,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::quote_statement;
 
 use crate::{

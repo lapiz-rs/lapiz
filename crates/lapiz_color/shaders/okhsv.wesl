@@ -4,21 +4,21 @@ import package::{
     okcolor::{cbrt, LC, ST, find_cusp, st_from_lc, st_mid, oklab_to_linear_srgb, toe, toe_inv},
 };
 
-struct OkHsv {
+public struct OkHsv {
     h: f32,
     s: f32,
     v: f32,
 }
 
-fn okhsv_from_xyz(xyz: Xyz) -> OkHsv {
+public fn okhsv_from_xyz(xyz: Xyz) -> OkHsv {
     return okhsv_from_oklab(oklab_from_xyz(xyz));
 }
 
-fn okhsv_into_xyz(okhsv: OkHsv) -> Xyz {
+public fn okhsv_into_xyz(okhsv: OkHsv) -> Xyz {
     return oklab_into_xyz(okhsv_into_oklab(okhsv));
 }
 
-fn okhsv_from_oklab(oklab: OkLab) -> OkHsv {
+public fn okhsv_from_oklab(oklab: OkLab) -> OkHsv {
     if oklab.l == 0.0 {
         return OkHsv(0.0, 0.0, 0.0);
     }
@@ -50,7 +50,7 @@ fn okhsv_from_oklab(oklab: OkLab) -> OkHsv {
     return OkHsv(hue, s, v);
 }
 
-fn okhsv_into_oklab(okhsv: OkHsv) -> OkLab {
+public fn okhsv_into_oklab(okhsv: OkHsv) -> OkLab {
     if okhsv.v == 0.0 {
         return OkLab(0.0, 0.0, 0.0);
     }

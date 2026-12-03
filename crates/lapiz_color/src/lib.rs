@@ -12,7 +12,7 @@ use crate::model::{
     oklch::OkLch, rgb::Rgb, xyz::Xyz,
 };
 
-wesl::wesl_pkg!(pub color);
+wesl_core::wesl_pkg!(pub color);
 
 pub mod model;
 pub mod platform;

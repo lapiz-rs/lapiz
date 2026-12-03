@@ -10,15 +10,12 @@ use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
     bind_group_layout_entries::DynamicBindGroupLayoutEntries, render, wesl_jit,
 };
-use wesl::{
-    CodegenPkg,
-    syntax::{
-        BinaryExpression, BinaryOperator, CompoundStatement, Declaration, DeclarationKind,
-        Expression, FunctionCall, Ident, IfClause, IfStatement, IndexingExpression,
-        LiteralExpression, NamedComponentExpression, ReturnStatement, Span, Spanned, Statement,
-        TypeExpression, UnaryExpression, UnaryOperator,
-    },
-};
+use wesl::package::StaticPackage;
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::quote_statement;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor, CommandEncoder,
@@ -88,7 +85,7 @@ impl EffectRenderer {
     pub fn from_instance(
         instance: &EffectInstance,
         builtin_literals: HashMap<String, Arc<dyn ErasedGraphValueType>>,
-        shader_deps: &[&CodegenPkg],
+        shader_deps: &[&StaticPackage],
         device: Device,
         queue: Queue,
     ) -> Result<Self> {
@@ -428,7 +425,7 @@ impl EffectRenderPassStage {
         builtin_literals: &HashMap<String, Arc<dyn ErasedGraphValueType>>,
         dispatch: EffectPassDispatchStrategy,
         is_eval: bool,
-        shader_deps: &[&CodegenPkg],
+        shader_deps: &[&StaticPackage],
     ) -> Result<Self> {
         let mut declarations = String::new();
 
@@ -783,7 +780,7 @@ impl EffectRenderPass {
         builtin_literals: &HashMap<String, Arc<dyn ErasedGraphValueType>>,
         dispatch: EffectPassDispatchStrategy,
         graph: &Graph,
-        shader_deps: &[&CodegenPkg],
+        shader_deps: &[&StaticPackage],
         device: &Device,
         queue: &Queue,
     ) -> Result<Self> {
@@ -921,7 +918,7 @@ fn compile_shader(
     builtin_literals: &HashMap<String, Arc<dyn ErasedGraphValueType>>,
     dispatch: EffectPassDispatchStrategy,
     is_eval: bool,
-    dependencies: &[&CodegenPkg],
+    dependencies: &[&StaticPackage],
 ) -> Result<String> {
     let mut resource_helpers = String::new();
     for (id, source) in pass_inputs_decl {
@@ -989,19 +986,28 @@ fn compile_shader(
     deps.extend_from_slice(dependencies);
 
     wesl_jit::compile_wesl_with_config(shader, &deps, |compiler| {
-        compiler.set_feature("EVAL", is_eval);
+        compiler.options.features.set("EVAL", is_eval);
         match dispatch {
             EffectPassDispatchStrategy::Once => {
-                compiler.set_feature("DISPATCH_ONCE", true);
+                compiler.options.features.set("DISPATCH_ONCE", true);
             }
             EffectPassDispatchStrategy::EveryBufferElement(_) => {
-                compiler.set_feature("DISPATCH_EVERY_BUFFER_ELEMENT", true);
+                compiler
+                    .options
+                    .features
+                    .set("DISPATCH_EVERY_BUFFER_ELEMENT", true);
             }
             EffectPassDispatchStrategy::EveryOutputLayerPixel(_) => {
-                compiler.set_feature("DISPATCH_EVERY_OUTPUT_LAYER_PIXEL", true);
+                compiler
+                    .options
+                    .features
+                    .set("DISPATCH_EVERY_OUTPUT_LAYER_PIXEL", true);
             }
             EffectPassDispatchStrategy::EveryInputLayerPixel(_) => {
-                compiler.set_feature("DISPATCH_EVERY_INPUT_LAYER_PIXEL", true);
+                compiler
+                    .options
+                    .features
+                    .set("DISPATCH_EVERY_INPUT_LAYER_PIXEL", true);
             }
         }
     })

@@ -21,7 +21,7 @@ use lapiz_render::{
 };
 use lapiz_widgets::shader;
 use moxcms::ColorProfile;
-use wesl::include_wesl;
+use wesl_core::include_wesl;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindGroupLayoutDescriptor,
     BindGroupLayoutEntry, BindingResource, BindingType, BlendState, ColorTargetState, ColorWrites,

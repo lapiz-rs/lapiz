@@ -7,11 +7,11 @@ use lapiz_render::{
 };
 use lapiz_widgets::space;
 use serde::Deserialize as _;
-use wesl::syntax::{
-    AccessMode, AddressSpace, Attribute, CompoundStatement, Declaration, DeclarationKind,
-    Expression, FunctionCall, FunctionCallStatement, GlobalDeclaration, Ident, IndexingExpression,
-    Span, Spanned, Statement, TemplateArg, TypeExpression, UnaryExpression, UnaryOperator,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::{quote_declaration, quote_expression, quote_statement};
 use wgpu::{Buffer, Device, Queue};
 

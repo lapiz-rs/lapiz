@@ -1,17 +1,22 @@
 use std::str::FromStr as _;
 
 use anyhow::Result;
-use wesl::{CodegenModule, CodegenPkg, ModulePath, VirtualResolver, Wesl, syntax::PathOrigin};
+use wesl::{
+    Compiler,
+    package::{StaticPackage, StaticPackageModule},
+    resolver::VirtualResolver,
+    syntax::{ModulePath, PathOrigin},
+};
 
-pub fn compile_wesl(shader: String, dependencies: &[&CodegenPkg]) -> Result<String> {
+pub fn compile_wesl(shader: String, dependencies: &[&StaticPackage]) -> Result<String> {
     compile_wesl_with_config(shader, dependencies, |_| {})
 }
 
-pub fn compile_wesl_with_config_and_include(
+pub fn compile_wesl_with_config_and_include<'a>(
     shader: String,
-    dependencies: &[&CodegenPkg],
-    include: impl Fn(&mut VirtualResolver),
-    config: impl Fn(&mut Wesl<VirtualResolver>),
+    dependencies: &[&StaticPackage],
+    include: impl Fn(&mut VirtualResolver<'a>),
+    config: impl Fn(&mut Compiler<VirtualResolver<'a>>),
 ) -> Result<String> {
     let mut resolver = VirtualResolver::new();
     let main_path = ModulePath::from_str("package::main").unwrap();
@@ -27,24 +32,26 @@ pub fn compile_wesl_with_config_and_include(
 
     include(&mut resolver);
 
-    let mut wesl = Wesl::new_barebones().set_custom_resolver(resolver);
-    wesl.set_mangler(Default::default());
-    wesl.set_options(Default::default());
-    config(&mut wesl);
-    let shader = wesl.compile(&main_path)?;
+    let mut compiler = Compiler::default().with_resolver(resolver);
+    config(&mut compiler);
+    let shader = compiler.compile_module(&main_path)?;
 
     Ok(shader.to_string())
 }
 
-pub fn compile_wesl_with_config(
+pub fn compile_wesl_with_config<'a>(
     shader: String,
-    dependencies: &[&CodegenPkg],
-    config: impl Fn(&mut Wesl<VirtualResolver>),
+    dependencies: &[&StaticPackage],
+    config: impl Fn(&mut Compiler<VirtualResolver<'a>>),
 ) -> Result<String> {
     compile_wesl_with_config_and_include(shader, dependencies, |_| {}, config)
 }
 
-fn add_module(resolver: &mut VirtualResolver, module: &CodegenModule, base_path: ModulePath) {
+fn add_module(
+    resolver: &mut VirtualResolver<'_>,
+    module: &StaticPackageModule,
+    base_path: ModulePath,
+) {
     resolver.add_module(base_path.clone(), module.source.into());
 
     for submodule in module.submodules {

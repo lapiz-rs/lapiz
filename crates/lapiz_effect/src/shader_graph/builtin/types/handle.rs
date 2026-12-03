@@ -25,14 +25,11 @@ use lapiz_widgets::{combo_box::ComboBox, flex::Flex, label, row, space};
 use serde::{Deserialize, Serialize};
 use toml::map::Map;
 use uuid::Uuid;
-use wesl::syntax::{
-    AccessMode, AddressSpace, AssignmentOperator, AssignmentStatement, Attribute, BinaryExpression,
-    BinaryOperator, BreakStatement, CompoundStatement, Declaration, DeclarationKind, Expression,
-    ForStatement, FormalParameter, Function, FunctionCall, FunctionCallStatement,
-    GlobalDeclaration, Ident, IfClause, IfStatement, IndexingExpression, LiteralExpression,
-    ModulePath, NamedComponentExpression, ParenthesizedExpression, PathOrigin, ReturnStatement,
-    Span, Spanned, Statement, TemplateArg, TypeExpression, UnaryExpression, UnaryOperator,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::{quote_declaration, quote_expression, quote_statement};
 use wgpu::{
     Buffer, BufferDescriptor, BufferUsages, CommandEncoderDescriptor, Device, Extent3d, Queue,

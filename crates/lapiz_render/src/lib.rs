@@ -1,4 +1,4 @@
-wesl::wesl_pkg!(pub render);
+wesl_core::wesl_pkg!(pub render);
 
 use lapiz_assets::AssetAppExt as _;
 use lapiz_runtime::{Runtime, plugin::Plugin};

@@ -1,12 +1,12 @@
 import package::rgb::Rgb;
 
-struct Hsv {
+public struct Hsv {
     h: f32,
     s: f32,
     v: f32,
 }
 
-fn hsv_from_rgb(rgb: Rgb) -> Hsv {
+public fn hsv_from_rgb(rgb: Rgb) -> Hsv {
     let max_value = max(rgb.r, max(rgb.g, rgb.b));
     let min_value = min(rgb.r, min(rgb.g, rgb.b));
     let delta = max_value - min_value;
@@ -28,7 +28,7 @@ fn hsv_from_rgb(rgb: Rgb) -> Hsv {
     return Hsv(hue, delta / max_value, max_value);
 }
 
-fn hsv_into_rgb(hsv: Hsv) -> Rgb {
+public fn hsv_into_rgb(hsv: Hsv) -> Rgb {
     let chroma = hsv.v * hsv.s;
     let hue_sector = (((hsv.h % 360.0) + 360.0) % 360.0) / 60.0;
     let x = chroma * (1.0 - abs((hue_sector % 2.0) - 1.0));

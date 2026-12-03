@@ -55,11 +55,11 @@ use lapiz_render::{
 use lapiz_widgets::combo_box;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use wesl::syntax::{
-    BinaryExpression, BinaryOperator, Declaration, DeclarationKind, Expression, FunctionCall,
-    Ident, LiteralExpression, ModulePath, NamedComponentExpression, PathOrigin, Span, Spanned,
-    Statement, TypeExpression,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::quote_statement;
 use wgpu::{Buffer, Device, Queue, util::DeviceExt as _};
 

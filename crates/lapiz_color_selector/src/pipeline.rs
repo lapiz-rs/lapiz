@@ -81,7 +81,7 @@ fn compile_selector_shader(
             }
         },
         |wesl| {
-            wesl.set_feature("IS_SRGB_OUTPUT", srgb_output);
+            wesl.options.features.set("IS_SRGB_OUTPUT", srgb_output);
         },
     )?;
 

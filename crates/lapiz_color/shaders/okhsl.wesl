@@ -4,21 +4,21 @@ import package::{
     okcolor::{ChromaValues, chroma_values_from_normalized, st_mid, toe, toe_inv},
 };
 
-struct OkHsl {
+public struct OkHsl {
     h: f32,
     s: f32,
     l: f32,
 }
 
-fn okhsl_from_xyz(xyz: Xyz) -> OkHsl {
+public fn okhsl_from_xyz(xyz: Xyz) -> OkHsl {
     return okhsl_from_oklab(oklab_from_xyz(xyz));
 }
 
-fn okhsl_into_xyz(okhsl: OkHsl) -> Xyz {
+public fn okhsl_into_xyz(okhsl: OkHsl) -> Xyz {
     return oklab_into_xyz(okhsl_into_oklab(okhsl));
 }
 
-fn okhsl_from_oklab(oklab: OkLab) -> OkHsl {
+public fn okhsl_from_oklab(oklab: OkLab) -> OkHsl {
     let lightness = toe(oklab.l);
     let chroma = length(vec2f(oklab.a, oklab.b));
 
@@ -45,7 +45,7 @@ fn okhsl_from_oklab(oklab: OkLab) -> OkHsl {
     return OkHsl(hue, saturation, lightness);
 }
 
-fn okhsl_into_oklab(okhsl: OkHsl) -> OkLab {
+public fn okhsl_into_oklab(okhsl: OkHsl) -> OkLab {
     if okhsl.l == 1.0 {
         return OkLab(1.0, 0.0, 0.0);
     }

@@ -35,7 +35,7 @@ use lyon::{
         BuffersBuilder, FillOptions, FillRule, FillTessellator, FillVertex, VertexBuffers,
     },
 };
-use wesl::include_wesl;
+use wesl_core::include_wesl;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor, BindingResource,
     BufferUsages, ColorTargetState, ColorWrites, CommandEncoder, ComputePassDescriptor,

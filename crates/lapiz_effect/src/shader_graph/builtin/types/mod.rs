@@ -4,10 +4,11 @@ use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
     bind_group_layout_entries::{DynamicBindGroupLayoutEntries, binding_types},
 };
-use wesl::syntax::{
-    AccessMode, AddressSpace, Attribute, Declaration, DeclarationKind, GlobalDeclaration, Ident,
-    Span, Spanned, TypeExpression,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::quote_declaration;
 use wgpu::{Buffer, BufferDescriptor, BufferUsages, Device};
 

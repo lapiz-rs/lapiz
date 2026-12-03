@@ -1,12 +1,12 @@
 import package::rgb::Rgb;
 
-struct Hsl {
+public struct Hsl {
     h: f32,
     s: f32,
     l: f32,
 }
 
-fn hsl_from_rgb(rgb: Rgb) -> Hsl {
+public fn hsl_from_rgb(rgb: Rgb) -> Hsl {
     let max_value = max(rgb.r, max(rgb.g, rgb.b));
     let min_value = min(rgb.r, min(rgb.g, rgb.b));
     let delta = max_value - min_value;
@@ -30,7 +30,7 @@ fn hsl_from_rgb(rgb: Rgb) -> Hsl {
     return Hsl(hue, saturation, lightness);
 }
 
-fn hsl_into_rgb(hsl: Hsl) -> Rgb {
+public fn hsl_into_rgb(hsl: Hsl) -> Rgb {
     let chroma = (1.0 - abs(2.0 * hsl.l - 1.0)) * hsl.s;
     let hue_sector = (((hsl.h % 360.0) + 360.0) % 360.0) / 60.0;
     let x = chroma * (1.0 - abs((hue_sector % 2.0) - 1.0));

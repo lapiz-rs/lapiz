@@ -1,5 +1,5 @@
 use lapiz_runtime::global::{FromGlobals, Global, Globals};
-use wesl::include_wesl;
+use wesl_core::include_wesl;
 use wgpu::{
     AddressMode, Device, FilterMode, Sampler, SamplerDescriptor, ShaderModule,
     ShaderModuleDescriptor, ShaderSource, VertexState,

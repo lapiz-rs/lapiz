@@ -1,37 +1,37 @@
 import image::image_tiling::{TileInfo};
-const MAIN_WORKGROUP_SIZE = vec3u(16, 16, 1);
-const ESTIMATION_WORKGROUP_SIZE = vec3u(1, 1, 16);
+public const MAIN_WORKGROUP_SIZE = vec3u(16, 16, 1);
+public const ESTIMATION_WORKGROUP_SIZE = vec3u(1, 1, 16);
 
-struct StrokeInfo {
+public struct StrokeInfo {
     // In tiles
     accumulated_bound_min: vec2i,
     accumulated_bound_max: vec2i,
     total_dabs: u32,
 }
 
-struct OutputSamples {
+public struct OutputSamples {
     n_samples: u32,
     is_overflow: u32,
     samples: array<ComputedPenInput>,
 }
 
-struct PenInputBatch {
+public struct PenInputBatch {
     n_inputs: u32,
     inputs: array<PenInput>,
 }
 
-struct DabInfos {
+public struct DabInfos {
     n_dabs: u32,
     buf: array<DabInfo>,
 }
 
-struct DabInfo {
+public struct DabInfo {
     // In tiles
     bound_min: vec2i,
     bound_max: vec2i,
 }
 
-struct ComputedPenInput {
+public struct ComputedPenInput {
     position: vec2f,
     draw_direction_vec: vec2f,
     tilt: vec2f,
@@ -43,7 +43,7 @@ struct ComputedPenInput {
     time: Time,
 }
 
-struct PenInputSampler {
+public struct PenInputSampler {
     last_input: PenInput,
     last_sample: ComputedPenInput,
     has_last_sample: u32,
@@ -54,7 +54,7 @@ struct PenInputSampler {
     next_input: u32,
 }
 
-struct PenInput {
+public struct PenInput {
     position: vec2f,
     tilt: vec2f,
     angle: vec2f,
@@ -66,7 +66,7 @@ struct PenInput {
     bezier_control_cur: vec2f,
 }
 
-struct Time {
+public struct Time {
     now: f32,
     stroke_begin: f32,
 }

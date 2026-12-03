@@ -262,7 +262,7 @@ impl BrushMainPipeline {
                 shader,
                 &[&image::PACKAGE, &render::PACKAGE, &brush::PACKAGE],
                 |compiler| {
-                    compiler.set_feature("EVAL", is_eval);
+                    compiler.options.features.set("EVAL", is_eval);
                 },
             )
         };

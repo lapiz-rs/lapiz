@@ -10,9 +10,11 @@ use lapiz_render::{
     bind_group_layout_entries::DynamicBindGroupLayoutEntries,
 };
 use serde::Deserialize as _;
-use wesl::syntax::{
-    Expression, FunctionCall, Ident, ModulePath, PathOrigin, Span, Spanned, TypeExpression,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::quote_expression;
 use wgpu::{Buffer, Device, Queue};
 

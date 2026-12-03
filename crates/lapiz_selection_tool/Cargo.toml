@@ -28,7 +28,7 @@ lapiz_widgets.workspace = true
 lyon.workspace = true
 rust-embed.workspace = true
 tracing.workspace = true
-wesl.workspace = true
+wesl-core.workspace = true
 wgpu.workspace = true
 
 [build-dependencies]

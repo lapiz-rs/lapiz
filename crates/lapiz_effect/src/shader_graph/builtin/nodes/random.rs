@@ -1,9 +1,10 @@
 use glam::{Vec2, Vec3, Vec3Swizzles as _};
 use lapiz_effect_derive::stateless;
-use wesl::syntax::{
-    Declaration, DeclarationKind, Expression, FunctionCall, Ident, ModulePath, PathOrigin, Span,
-    Spanned, Statement, TypeExpression,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::quote_statement;
 
 use crate::{

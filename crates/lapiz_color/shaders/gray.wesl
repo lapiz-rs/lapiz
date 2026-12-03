@@ -1,13 +1,13 @@
 import package::xyz::Xyz;
 
-struct Gray {
+public struct Gray {
     v: f32,
 }
 
-fn gray_from_xyz(xyz: Xyz) -> Gray {
+public fn gray_from_xyz(xyz: Xyz) -> Gray {
     return Gray(xyz.y);
 }
 
-fn gray_into_xyz(gray: Gray) -> Xyz {
+public fn gray_into_xyz(gray: Gray) -> Xyz {
     return Xyz(gray.v, gray.v, gray.v);
 }

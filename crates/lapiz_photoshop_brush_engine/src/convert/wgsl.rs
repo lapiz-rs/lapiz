@@ -742,7 +742,7 @@ fn texture_mask_statement(
 
     quote_statement! {{
         var pattern_sample: vec4f;
-        @#pattern_sample {}
+        #stmt@pattern_sample
         let pattern_color = vec4f(vec3f(#texture_value), 1.0);
         let mask_color = vec4f(vec3f(copy_mask), 1.0);
         let textured_mask = select(0.0, image::blend_modes::#blend(pattern_color, mask_color).r, copy_mask > 0.0);
@@ -872,7 +872,7 @@ fn dual_mask_statement(dual: Option<DualBrush>, pose: BrushPose, main_diameter: 
             * clamp(#user_size, 0.1, 1000.0)
             / max(#main_diameter, 0.1);
         var dual_spacing: f32;
-        @#dual_spacing {}
+        #stmt@dual_spacing
         let dual_distance_along_stroke = #stroke_distance;
         let dual_direction = vec2f(cos(#direction), sin(#direction));
         let dual_last_dab_index = u32(floor(dual_distance_along_stroke / dual_spacing));
@@ -910,7 +910,7 @@ fn dual_mask_statement(dual: Option<DualBrush>, pose: BrushPose, main_diameter: 
             ) {
                 let dual_center = dual_stroke_center + #scatter_offset;
                 var dual_copy_mask = 0.0;
-                @#sample_dual {}
+                #stmt@sample_dual
                 dual_mask = 1.0 - (1.0 - dual_mask) * (1.0 - dual_copy_mask);
             }
         }
@@ -979,7 +979,7 @@ pub fn computed_required_spacing(
     let size_diameter = size_diameter_statement(size_dynamics, pose);
     quote_statement! {{
         var tip_diameter: f32;
-        @#size_diameter {}
+        #stmt@size_diameter
         #required_spacing = max(tip_diameter * #spacing, 0.001);
     }}
     .to_string()
@@ -995,7 +995,7 @@ pub fn sampled_required_spacing(
     let size_diameter = size_diameter_statement(size_dynamics, pose);
     quote_statement! {{
         var tip_diameter: f32;
-        @#size_diameter {}
+        #stmt@size_diameter
         let tip_texture_size = vec2f(textureDimensions(#texture));
         let spacing_scale = min(tip_texture_size.x, tip_texture_size.y)
             / max(tip_texture_size.x, tip_texture_size.y);
@@ -1055,9 +1055,9 @@ pub fn computed_main(tip: ComputedMainTip, options: MainGraphOptions) -> String 
         var tip_roundness: f32;
         var roundness_angle: f32;
         var tip_foreground: vec4f;
-        @#size_diameter {}
-        @#tip_roundness {}
-        @#tip_foreground {}
+        #stmt@size_diameter
+        #stmt@tip_roundness
+        #stmt@tip_foreground
         let tip_radius = tip_diameter * 0.5;
         let tip_radii = vec2f(
             tip_radius,
@@ -1082,8 +1082,8 @@ pub fn computed_main(tip: ComputedMainTip, options: MainGraphOptions) -> String 
                 tip_radii,
             );
             var copy_mask = 1.0 - smoothstep(-tip_edge, 0.0, tip_distance);
-            @#noise {}
-            @#texture_mask {}
+            #stmt@noise
+            #stmt@texture_mask
             tip_mask = 1.0 - (1.0 - tip_mask) * (1.0 - copy_mask);
             let copy_bounds = render::math::Rect(
                 tip_center - vec2f(tip_radius),
@@ -1094,8 +1094,8 @@ pub fn computed_main(tip: ComputedMainTip, options: MainGraphOptions) -> String 
                 max(combined_bounds.max, copy_bounds.max),
             );
         }
-        @#dual_mask {}
-        @#tip_color {}
+        #stmt@dual_mask
+        #stmt@tip_color
         #bounds = combined_bounds;
     }}
     .to_string()
@@ -1152,9 +1152,9 @@ pub fn sampled_main(tip: SampledMainTip, options: MainGraphOptions) -> String {
         var tip_roundness: f32;
         var roundness_angle: f32;
         var tip_foreground: vec4f;
-        @#size_diameter {}
-        @#tip_roundness {}
-        @#tip_foreground {}
+        #stmt@size_diameter
+        #stmt@tip_roundness
+        #stmt@tip_foreground
         let tip_texture_size = vec2f(textureDimensions(#texture));
         let tip_base_size = max(tip_texture_size.x, tip_texture_size.y);
         let tip_scale = vec2f(
@@ -1186,8 +1186,8 @@ pub fn sampled_main(tip: SampledMainTip, options: MainGraphOptions) -> String {
                 tip_sample = textureLoad(#texture, vec2i(tip_texture_pixel), 0);
             }
             var copy_mask = tip_sample.a * tip_sample.r;
-            @#noise {}
-            @#texture_mask {}
+            #stmt@noise
+            #stmt@texture_mask
             tip_mask = 1.0 - (1.0 - tip_mask) * (1.0 - copy_mask);
             let copy_transform = render::math::scale_rotate_transform_anchored(
                 copy_scale,
@@ -1204,8 +1204,8 @@ pub fn sampled_main(tip: SampledMainTip, options: MainGraphOptions) -> String {
                 max(combined_bounds.max, copy_bounds.max),
             );
         }
-        @#dual_mask {}
-        @#tip_color {}
+        #stmt@dual_mask
+        #stmt@tip_color
         #bounds = combined_bounds;
     }}
     .to_string()

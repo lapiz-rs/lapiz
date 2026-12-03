@@ -1,7 +1,8 @@
-use wesl::syntax::{
-    BinaryExpression, BinaryOperator, Expression, FunctionCall, Ident, LiteralExpression,
-    NamedComponentExpression, Span, Spanned, TypeExpression,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::quote_expression;
 
 use crate::shader_graph::{

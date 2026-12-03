@@ -1,14 +1,20 @@
+use wesl::{Compiler, PackageBuilder};
+
 fn main() {
     println!("cargo:rerun-if-changed=src/shaders");
 
-    wesl::PkgBuilder::new("image")
+    PackageBuilder::new("image")
         .scan_root("src/shaders")
         .unwrap()
         .validate()
+        .inspect_err(|e| panic!("{e}"))
         .unwrap()
         .build_artifact()
         .unwrap();
 
-    let compiler = wesl::Wesl::new("src/shaders");
-    compiler.build_artifact(&"package::scan_pixels".parse().unwrap(), "scan_pixels");
+    Compiler::default()
+        .compile("src/shaders/scan_pixels.wesl")
+        .inspect_err(|e| panic!("{e}"))
+        .unwrap()
+        .write_artifact("scan_pixels");
 }

@@ -1,26 +1,26 @@
 import package::oklab::OkLab;
 
-struct LC {
+public struct LC {
     lightness: f32,
     chroma: f32,
 }
 
-struct ST {
+public struct ST {
     s: f32,
     t: f32,
 }
 
-struct ChromaValues {
+public struct ChromaValues {
     zero: f32,
     mid: f32,
     max: f32,
 }
 
-fn cbrt(x: f32) -> f32 {
+public fn cbrt(x: f32) -> f32 {
     return sign(x) * pow(abs(x), 1.0 / 3.0);
 }
 
-fn toe(oklab_lightness: f32) -> f32 {
+public fn toe(oklab_lightness: f32) -> f32 {
     let k_1 = 0.206;
     let k_2 = 0.03;
     let k_3 = (1.0 + k_1) / (1.0 + k_2);
@@ -28,14 +28,14 @@ fn toe(oklab_lightness: f32) -> f32 {
         + sqrt((k_3 * oklab_lightness - k_1) * (k_3 * oklab_lightness - k_1) + 4.0 * k_2 * k_3 * oklab_lightness));
 }
 
-fn toe_inv(l_r: f32) -> f32 {
+public fn toe_inv(l_r: f32) -> f32 {
     let k_1 = 0.206;
     let k_2 = 0.03;
     let k_3 = (1.0 + k_1) / (1.0 + k_2);
     return (l_r * l_r + k_1 * l_r) / (k_3 * (l_r + k_2));
 }
 
-fn find_cusp(a: f32, b: f32) -> LC {
+public fn find_cusp(a: f32, b: f32) -> LC {
     let max_sat = max_saturation(a, b);
     let rgb_at_max = oklab_to_linear_srgb(OkLab(1.0, max_sat * a, max_sat * b));
     let max_lightness = cbrt(1.0 / max(rgb_at_max.x, max(rgb_at_max.y, rgb_at_max.z)));
@@ -43,7 +43,7 @@ fn find_cusp(a: f32, b: f32) -> LC {
     return LC(max_lightness, max_lightness * max_sat);
 }
 
-fn oklab_to_linear_srgb(oklab: OkLab) -> vec3f {
+public fn oklab_to_linear_srgb(oklab: OkLab) -> vec3f {
     let l_ = oklab.l + 0.3963377774 * oklab.a + 0.2158037573 * oklab.b;
     let m_ = oklab.l - 0.1055613458 * oklab.a - 0.0638541728 * oklab.b;
     let s_ = oklab.l - 0.0894841775 * oklab.a - 1.291485548 * oklab.b;
@@ -58,7 +58,7 @@ fn oklab_to_linear_srgb(oklab: OkLab) -> vec3f {
     );
 }
 
-fn chroma_values_from_normalized(lightness: f32, a_: f32, b_: f32) -> ChromaValues {
+public fn chroma_values_from_normalized(lightness: f32, a_: f32, b_: f32) -> ChromaValues {
     let cusp = find_cusp(a_, b_);
     let max_chroma = find_gamut_intersection(a_, b_, lightness, 1.0, lightness, cusp);
     let st_max = st_from_lc(cusp);
@@ -78,11 +78,11 @@ fn chroma_values_from_normalized(lightness: f32, a_: f32, b_: f32) -> ChromaValu
     return ChromaValues(c_0, c_mid, max_chroma);
 }
 
-fn st_from_lc(lc: LC) -> ST {
+public fn st_from_lc(lc: LC) -> ST {
     return ST(lc.chroma / lc.lightness, lc.chroma / (1.0 - lc.lightness));
 }
 
-fn st_mid(a_: f32, b_: f32) -> ST {
+public fn st_mid(a_: f32, b_: f32) -> ST {
     let s = 0.11516993
         + 1.0
             / (7.4477897
@@ -102,7 +102,7 @@ fn st_mid(a_: f32, b_: f32) -> ST {
     return ST(s, t);
 }
 
-fn find_gamut_intersection(a: f32, b: f32, l1: f32, c1: f32, l0: f32, cusp: LC) -> f32 {
+public fn find_gamut_intersection(a: f32, b: f32, l1: f32, c1: f32, l0: f32, cusp: LC) -> f32 {
     if (l1 - l0) * cusp.chroma - (cusp.lightness - l0) * c1 <= 0.0 {
         return cusp.chroma * l0 / (c1 * cusp.lightness + cusp.chroma * (l0 - l1));
     }
@@ -154,7 +154,7 @@ fn find_gamut_intersection(a: f32, b: f32, l1: f32, c1: f32, l0: f32, cusp: LC) 
     return t + min(t_r, min(t_g, t_b));
 }
 
-fn halley_step(f: f32, f1: f32, f2: f32) -> f32 {
+public fn halley_step(f: f32, f1: f32, f2: f32) -> f32 {
     let u = f1 / (f1 * f1 - 0.5 * f * f2);
     if u >= 0.0 {
         return -f * u;
@@ -163,7 +163,7 @@ fn halley_step(f: f32, f1: f32, f2: f32) -> f32 {
     }
 }
 
-fn max_saturation(a: f32, b: f32) -> f32 {
+public fn max_saturation(a: f32, b: f32) -> f32 {
     var k0: f32;
     var k1: f32;
     var k2: f32;

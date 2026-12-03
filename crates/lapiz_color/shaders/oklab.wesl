@@ -3,21 +3,21 @@ import package::{
     okcolor::cbrt,
 };
 
-struct OkLab {
+public struct OkLab {
     l: f32,
     a: f32,
     b: f32,
 }
 
-fn oklab_from_xyz(xyz: Xyz) -> OkLab {
+public fn oklab_from_xyz(xyz: Xyz) -> OkLab {
     return oklab_from_xyz_d65(cat(xyz, D50_WHITE, D65_WHITE));
 }
 
-fn oklab_into_xyz(oklab: OkLab) -> Xyz {
+public fn oklab_into_xyz(oklab: OkLab) -> Xyz {
     return cat(oklab_into_xyz_d65(oklab), D65_WHITE, D50_WHITE);
 }
 
-fn oklab_from_xyz_d65(xyz: Xyz) -> OkLab {
+public fn oklab_from_xyz_d65(xyz: Xyz) -> OkLab {
     let l = 0.8189330101 * xyz.x + 0.3618667424 * xyz.y - 0.1288597137 * xyz.z;
     let m = 0.0329845436 * xyz.x + 0.9293118715 * xyz.y + 0.0361456387 * xyz.z;
     let s = 0.0482003018 * xyz.x + 0.2643662691 * xyz.y + 0.633851707 * xyz.z;
@@ -33,7 +33,7 @@ fn oklab_from_xyz_d65(xyz: Xyz) -> OkLab {
     );
 }
 
-fn oklab_into_xyz_d65(oklab: OkLab) -> Xyz {
+public fn oklab_into_xyz_d65(oklab: OkLab) -> Xyz {
     let l_ = oklab.l + 0.3963377774 * oklab.a + 0.2158037573 * oklab.b;
     let m_ = oklab.l - 0.1055613458 * oklab.a - 0.0638541728 * oklab.b;
     let s_ = oklab.l - 0.0894841775 * oklab.a - 1.291485548 * oklab.b;

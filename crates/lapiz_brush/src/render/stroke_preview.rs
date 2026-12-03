@@ -25,7 +25,7 @@ use lapiz_render::{
 };
 use lapiz_runtime::global::Globals;
 use lapiz_utils::log_err::LogErr as _;
-use wesl::include_wesl;
+use wesl_core::include_wesl;
 use wgpu::{
     BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor, Buffer, ComputePassDescriptor,
     ComputePipeline, ComputePipelineDescriptor, Device, Extent3d, PipelineLayoutDescriptor, Queue,

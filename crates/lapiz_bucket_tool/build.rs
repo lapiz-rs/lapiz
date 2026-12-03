@@ -1,23 +1,25 @@
 use lapiz_image::image;
 use lapiz_render::render;
-use wesl::Wesl;
+use wesl::Compiler;
 
 fn main() {
     println!("cargo:rerun-if-changed=shaders");
 
-    let mut compiler = Wesl::new("shaders");
-    compiler.add_package(&image::PACKAGE);
-    compiler.add_package(&render::PACKAGE);
+    let mut compiler = Compiler::default();
+    compiler.options.dependencies.push(&image::PACKAGE);
+    compiler.options.dependencies.push(&render::PACKAGE);
 
-    compiler.build_artifact(
-        &"package::thresholding.wesl".parse().unwrap(),
+    for name in [
         "thresholding",
-    );
-    compiler.build_artifact(&"package::seed_mode.wesl".parse().unwrap(), "seed_mode");
-    compiler.build_artifact(&"package::grow.wesl".parse().unwrap(), "grow");
-    compiler.build_artifact(&"package::ccl.wesl".parse().unwrap(), "ccl");
-    compiler.build_artifact(
-        &"package::close_gap_and_feather.wesl".parse().unwrap(),
+        "seed_mode",
+        "grow",
+        "ccl",
         "close_gap_and_feather",
-    );
+    ] {
+        compiler
+            .compile(format!("shaders/{name}.wesl"))
+            .inspect_err(|e| panic!("{e}"))
+            .unwrap()
+            .write_artifact(name);
+    }
 }

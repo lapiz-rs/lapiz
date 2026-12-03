@@ -1,4 +1,4 @@
-wesl::wesl_pkg!(pub image);
+wesl_core::wesl_pkg!(pub image);
 
 use std::{
     io::{BufRead, Seek},

@@ -14,12 +14,11 @@ use lapiz_widgets::{
     spin_slider::SliderScale,
 };
 use serde::{Deserialize, Serialize};
-use wesl::syntax::{
-    AssignmentOperator, AssignmentStatement, Attribute, BinaryExpression, BinaryOperator,
-    CompoundStatement, Declaration, DeclarationKind, Expression, FunctionCall, Ident,
-    LiteralExpression, ParenthesizedExpression, Span, Spanned, Statement, TypeExpression,
-    UnaryExpression, UnaryOperator,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::{quote_expression, quote_statement};
 use wgpu::{Buffer, Device, Queue};
 
