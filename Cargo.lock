@@ -3312,6 +3312,7 @@ dependencies = [
  "lapiz_render",
  "lapiz_runtime",
  "lapiz_utils",
+ "lapiz_wesl",
  "lapiz_widgets",
  "rust-embed",
  "tracing",
@@ -3408,6 +3409,7 @@ dependencies = [
  "lapiz_render",
  "lapiz_runtime",
  "lapiz_utils",
+ "lapiz_wesl",
  "moxcms 0.9.1",
  "parse-display",
  "serde",
@@ -3705,6 +3707,7 @@ dependencies = [
  "lapiz_render",
  "lapiz_runtime",
  "lapiz_utils",
+ "lapiz_wesl",
  "lapiz_widgets",
  "log",
  "moxcms 0.9.1",
@@ -3719,6 +3722,7 @@ dependencies = [
  "uuid",
  "wesl",
  "wesl-core",
+ "wesl-quote",
  "wgpu",
 ]
 

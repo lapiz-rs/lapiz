@@ -8,6 +8,7 @@ use lapiz_render::{
     uniform_buffer::UniformBuffer,
     wesl_jit,
 };
+use lapiz_wesl::codegen::ModuleTemplate;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor, ComputePass,
     ComputePipeline, ComputePipelineDescriptor, Device, PipelineLayoutDescriptor, Queue,
@@ -91,14 +92,12 @@ impl Layer for GroupLayer {
             .get(blend_func_id)
             .unwrap_or_else(|| panic!("Blend function '{}' not found", blend_func_id));
 
-        let shader = wesl_jit::compile_wesl(
-            include_str!("../blend_layers.wesl").replace(
-                "//CODEGEN_BLEND_FUNC",
-                &blend_func.wgsl_function_call("src", "dst"),
-            ),
-            &[&image::PACKAGE],
-        )
-        .unwrap();
+        let mut template = ModuleTemplate::parse(include_str!("../blend_layers.wesl")).unwrap();
+        template.replace_call_stmt(
+            "__codegen_blend",
+            &blend_func.wgsl_function_call("src", "dst"),
+        );
+        let shader = wesl_jit::compile_wesl_unit(template.into_unit(), &[&image::PACKAGE]).unwrap();
 
         let shader_module = device.create_shader_module(ShaderModuleDescriptor {
             label: "layer blend shader".into(),

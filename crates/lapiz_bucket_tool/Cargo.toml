@@ -25,6 +25,7 @@ lapiz_input.workspace = true
 lapiz_render.workspace = true
 lapiz_runtime.workspace = true
 lapiz_utils.workspace = true
+lapiz_wesl.workspace = true
 lapiz_widgets.workspace = true
 tracing.workspace = true
 wesl-core.workspace = true

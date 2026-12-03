@@ -10,7 +10,7 @@ use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
     bind_group_layout_entries::DynamicBindGroupLayoutEntries, render, wesl_jit,
 };
-use lapiz_wesl::codegen::{DeclList, StmtList, wgsl_stmts};
+use lapiz_wesl::codegen::{DeclList, ModuleTemplate, StmtList, wgsl_stmts};
 use wesl::package::StaticPackage;
 #[allow(
     clippy::wildcard_imports,
@@ -515,8 +515,8 @@ impl EffectRenderPassStage {
             bindings
         };
 
-        let template = include_str!("effect_template.wesl")
-            .replace("//CODEGEN_FLAG_BINDINGS", &declarations.to_string());
+        let mut template = ModuleTemplate::parse(include_str!("effect_template.wesl"))?;
+        template.add_declarations(declarations);
 
         let wgsl = compile_shader(
             compiled,
@@ -911,7 +911,7 @@ impl EffectRenderPass {
 fn compile_shader(
     compiled: &CompiledGraph,
     literal_bindings: &[(String, GraphShaderLiteral)],
-    template: String,
+    mut template: ModuleTemplate,
     pass_inputs_decl: &EffectPassInputsDecl,
     pass_outputs_decl: &EffectPassOutputsDecl,
     effect_inputs_decl: &EffectInputsDecl,
@@ -977,19 +977,14 @@ fn compile_shader(
         body.inject_body(&mut resource_helpers);
     }
 
-    let setup = dispatch_setup(dispatch);
-    let shader = template
-        .replace(
-            "//CODEGEN_FLAG_RESOURCE_HELPERS",
-            &resource_helpers.to_string(),
-        )
-        .replace("//CODEGEN_FLAG_COMPILED_GRAPH", &compiled.code.to_string())
-        .replace("//CODEGEN_FLAG_DISPATCH_SETUP", &setup.to_string());
+    template.add_declarations(resource_helpers);
+    template.replace_call_stmt("__codegen_compiled_graph", &compiled.code);
+    template.replace_call_stmt("__codegen_dispatch_setup", &dispatch_setup(dispatch));
 
     let mut deps = vec![&image::PACKAGE, &render::PACKAGE];
     deps.extend_from_slice(dependencies);
 
-    wesl_jit::compile_wesl_with_config(shader, &deps, |compiler| {
+    wesl_jit::compile_wesl_unit_with_config(template.into_unit(), &deps, |compiler| {
         compiler.options.features.set("EVAL", is_eval);
         match dispatch {
             EffectPassDispatchStrategy::Once => {

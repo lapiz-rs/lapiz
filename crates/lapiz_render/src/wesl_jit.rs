@@ -5,7 +5,7 @@ use wesl::{
     Compiler,
     package::{StaticPackage, StaticPackageModule},
     resolver::VirtualResolver,
-    syntax::{ModulePath, PathOrigin},
+    syntax::{ModulePath, PathOrigin, TranslationUnit},
 };
 
 pub fn compile_wesl(shader: String, dependencies: &[&StaticPackage]) -> Result<String> {
@@ -21,7 +21,51 @@ pub fn compile_wesl_with_config_and_include<'a>(
     let mut resolver = VirtualResolver::new();
     let main_path = ModulePath::from_str("package::main").unwrap();
     resolver.add_module(main_path.clone(), shader.into());
+    compile_resolved(resolver, &main_path, dependencies, include, config)
+}
 
+pub fn compile_wesl_with_config<'a>(
+    shader: String,
+    dependencies: &[&StaticPackage],
+    config: impl Fn(&mut Compiler<VirtualResolver<'a>>),
+) -> Result<String> {
+    compile_wesl_with_config_and_include(shader, dependencies, |_| {}, config)
+}
+
+pub fn compile_wesl_unit(
+    shader: TranslationUnit,
+    dependencies: &[&StaticPackage],
+) -> Result<String> {
+    compile_wesl_unit_with_config(shader, dependencies, |_| {})
+}
+
+pub fn compile_wesl_unit_with_config_and_include<'a>(
+    shader: TranslationUnit,
+    dependencies: &[&StaticPackage],
+    include: impl Fn(&mut VirtualResolver<'a>),
+    config: impl Fn(&mut Compiler<VirtualResolver<'a>>),
+) -> Result<String> {
+    let mut resolver = VirtualResolver::new();
+    let main_path = ModulePath::from_str("package::main").unwrap();
+    resolver.add_translation_unit(main_path.clone(), shader);
+    compile_resolved(resolver, &main_path, dependencies, include, config)
+}
+
+pub fn compile_wesl_unit_with_config<'a>(
+    shader: TranslationUnit,
+    dependencies: &[&StaticPackage],
+    config: impl Fn(&mut Compiler<VirtualResolver<'a>>),
+) -> Result<String> {
+    compile_wesl_unit_with_config_and_include(shader, dependencies, |_| {}, config)
+}
+
+fn compile_resolved<'a>(
+    mut resolver: VirtualResolver<'a>,
+    main_path: &ModulePath,
+    dependencies: &[&StaticPackage],
+    include: impl Fn(&mut VirtualResolver<'a>),
+    config: impl Fn(&mut Compiler<VirtualResolver<'a>>),
+) -> Result<String> {
     for pkg in dependencies {
         add_module(
             &mut resolver,
@@ -34,17 +78,9 @@ pub fn compile_wesl_with_config_and_include<'a>(
 
     let mut compiler = Compiler::default().with_resolver(resolver);
     config(&mut compiler);
-    let shader = compiler.compile_module(&main_path)?;
+    let shader = compiler.compile_module(main_path)?;
 
     Ok(shader.to_string())
-}
-
-pub fn compile_wesl_with_config<'a>(
-    shader: String,
-    dependencies: &[&StaticPackage],
-    config: impl Fn(&mut Compiler<VirtualResolver<'a>>),
-) -> Result<String> {
-    compile_wesl_with_config_and_include(shader, dependencies, |_| {}, config)
 }
 
 fn add_module(

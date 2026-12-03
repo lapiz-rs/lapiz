@@ -16,14 +16,8 @@ struct BatchBounds {
 @group(0) @binding(2) var<storage, read_write> batch_bounds: BatchBounds;
 @group(0) @binding(3) var<uniform> sample_index: u32;
 
-//CODEGEN_RESOURCES
-//CODEGEN_OUTPUT
-//CODEGEN_HELPERS
-
-//CODEGEN_BOUNDS
-
 fn graph(dispatch_index: vec2i, brush_sample: ComputedPenInput, main_accumulate_bounds: vec4i) {
-    //CODEGEN_GRAPH
+    __codegen_graph();
 }
 
 // TODO: Remove this method
@@ -42,15 +36,15 @@ fn eval() {
     var accumulated_bounds = main_accumulate_bounds;
     for (var index = 0u; index < count; index += 1u) {
         batch_bounds.entries[index].accumulator_bounds = accumulated_bounds;
-        //CODEGEN_RESET_BOUNDS
+        __codegen_reset_bounds();
         graph(vec2i(0), samples.samples[index], accumulated_bounds);
-        //CODEGEN_SAVE_BOUNDS
+        __codegen_save_bounds();
     }
 }
 
 @if(!EVAL)
 @compute @workgroup_size(16, 16, 1)
 fn main(@builtin(global_invocation_id) id: vec3u) {
-    //CODEGEN_DISPATCH
+    __codegen_dispatch();
     graph(dispatch_index, samples.samples[sample_index], batch_bounds.entries[sample_index].accumulator_bounds);
 }

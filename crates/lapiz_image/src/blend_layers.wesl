@@ -93,7 +93,7 @@ fn set_output_color(pixel: vec2i, color: vec4f) {
 }
 
 fn blend(src: vec4f, dst: vec4f) -> vec4f {
-    //CODEGEN_BLEND_FUNC
+    __codegen_blend();
 }
 
 fn is_channel_disabled(channel: u32) -> bool {

@@ -45,7 +45,7 @@ fn load_selection_value(pixel: vec2i) -> f32 {
 }
 
 fn blend(src: vec4f, dst: vec4f) -> vec4f {
-    //CODEGEN_FLAG_BLEND_FUNCTION
+    __codegen_blend();
 }
 
 @compute

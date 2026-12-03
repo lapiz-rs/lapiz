@@ -25,7 +25,13 @@ use lapiz_effect::{
 };
 use lapiz_image::{image, texel::TexelType};
 use lapiz_render::{bind_group_layout_entries::DynamicBindGroupLayoutEntries, render, wesl_jit};
-use lapiz_wesl::codegen::DeclList;
+use lapiz_wesl::codegen::{DeclList, ModuleTemplate, StmtList};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
+use wesl_quote::quote_statement;
 use wgpu::{BindGroupLayoutEntry, Device, Queue, ShaderStages};
 
 use crate::{
@@ -480,13 +486,18 @@ impl BrushPresetInstance {
             parameters.push(literal);
         }
 
-        let output = pass_output_ident(spacing_port);
-        let output_ty = spacing_ty.wgsl_variable_type_name().with_context(|| {
-            format!(
-                "Brush spacing output must be a nameable value type, got '{}'",
-                spacing_ty.id().id
-            )
-        })?;
+        let output = Ident::new(pass_output_ident(spacing_port));
+        let output_ty = Ident::new(
+            spacing_ty
+                .wgsl_variable_type_name()
+                .with_context(|| {
+                    format!(
+                        "Brush spacing output must be a nameable value type, got '{}'",
+                        spacing_ty.id().id
+                    )
+                })?
+                .to_string(),
+        );
         for body in compiled
             .extra_shader_bodies
             .into_iter()
@@ -496,19 +507,17 @@ impl BrushPresetInstance {
             body.inject_body(&mut declarations);
         }
 
-        let body = format!(
-            "var {output}: {output_ty};\n{}\nreturn {output};\n",
-            compiled.code
-        );
-        let shader = include_str!("render/brush_sample.wesl")
-            .replace("//CODEGENFLAG_COMPUTED_GRAPH_REQUIRED_SPACING", &body)
-            .replace(
-                "//CODEGENFLAG_INJECTED_RESOURCES",
-                &declarations.to_string(),
-            );
+        let mut body = StmtList::new();
+        body.push(quote_statement! { var #output: #output_ty; });
+        body.extend(compiled.code);
+        body.push(quote_statement! { return #output; });
 
-        let shader = wesl_jit::compile_wesl_with_config_and_include(
-            shader,
+        let mut template = ModuleTemplate::parse(include_str!("render/brush_sample.wesl"))?;
+        template.add_declarations(declarations);
+        template.replace_call_stmt("__codegen_required_spacing", &body);
+
+        let shader = wesl_jit::compile_wesl_unit_with_config_and_include(
+            template.into_unit(),
             &[&image::PACKAGE, &render::PACKAGE],
             |resolver| {
                 resolver.add_module(

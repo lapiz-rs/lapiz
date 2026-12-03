@@ -253,6 +253,113 @@ impl fmt::Display for DeclList {
     }
 }
 
+/// A parsed WESL/WGSL module template that supports structured AST declaration injection and
+/// in-place placeholder statement expansion.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModuleTemplate(pub TranslationUnit);
+
+impl ModuleTemplate {
+    pub fn parse(source: &str) -> Result<Self, Error> {
+        Ok(Self(source.parse::<TranslationUnit>()?))
+    }
+
+    pub fn add_declaration(&mut self, decl: impl Into<GlobalDeclaration>) {
+        self.0.global_declarations.push(decl.into().into());
+    }
+
+    pub fn add_declarations(&mut self, decls: DeclList) {
+        self.0.global_declarations.extend(decls.0);
+    }
+
+    /// Replaces every bare `placeholder_fn();` call statement inside function bodies with the
+    /// statements in `stmts`, flattened into the enclosing block without introducing a new scope.
+    pub fn replace_call_stmt(&mut self, placeholder_fn: &str, stmts: &StmtList) {
+        for decl in &mut self.0.global_declarations {
+            if let GlobalDeclaration::Function(func) = decl.node_mut() {
+                replace_in_compound(&mut func.body, placeholder_fn, &stmts.0);
+            }
+        }
+    }
+
+    pub fn into_unit(self) -> TranslationUnit {
+        self.0
+    }
+}
+
+impl From<TranslationUnit> for ModuleTemplate {
+    fn from(unit: TranslationUnit) -> Self {
+        Self(unit)
+    }
+}
+
+impl From<ModuleTemplate> for TranslationUnit {
+    fn from(template: ModuleTemplate) -> Self {
+        template.0
+    }
+}
+
+impl fmt::Display for ModuleTemplate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+fn replace_in_compound(
+    block: &mut CompoundStatement,
+    placeholder_fn: &str,
+    replacement: &[StatementNode],
+) {
+    let mut out = Vec::with_capacity(block.statements.len());
+    for mut stmt in block.statements.drain(..) {
+        let is_placeholder = matches!(
+            stmt.node(),
+            Statement::FunctionCall(call)
+                if call.call.ty.path.is_none()
+                    && call.call.ty.template_args.is_none()
+                    && call.call.arguments.is_empty()
+                    && call.call.ty.ident.name().as_str() == placeholder_fn
+        );
+        if is_placeholder {
+            out.extend(replacement.iter().cloned());
+            continue;
+        }
+
+        match stmt.node_mut() {
+            Statement::Compound(inner) => replace_in_compound(inner, placeholder_fn, replacement),
+            Statement::If(if_stmt) => {
+                replace_in_compound(&mut if_stmt.if_clause.body, placeholder_fn, replacement);
+                for clause in &mut if_stmt.else_if_clauses {
+                    replace_in_compound(&mut clause.body, placeholder_fn, replacement);
+                }
+                if let Some(clause) = &mut if_stmt.else_clause {
+                    replace_in_compound(&mut clause.body, placeholder_fn, replacement);
+                }
+            }
+            Statement::Switch(switch_stmt) => {
+                for clause in &mut switch_stmt.clauses {
+                    replace_in_compound(&mut clause.body, placeholder_fn, replacement);
+                }
+            }
+            Statement::Loop(loop_stmt) => {
+                replace_in_compound(&mut loop_stmt.body, placeholder_fn, replacement);
+                if let Some(cont) = &mut loop_stmt.continuing {
+                    replace_in_compound(&mut cont.body, placeholder_fn, replacement);
+                }
+            }
+            Statement::For(for_stmt) => {
+                replace_in_compound(&mut for_stmt.body, placeholder_fn, replacement);
+            }
+            Statement::While(while_stmt) => {
+                replace_in_compound(&mut while_stmt.body, placeholder_fn, replacement);
+            }
+            _ => {}
+        }
+
+        out.push(stmt);
+    }
+    block.statements = out;
+}
+
 #[cfg(test)]
 mod tests {
     #[allow(
@@ -262,7 +369,7 @@ mod tests {
     use wesl::syntax::*;
     use wesl_quote::quote_statement;
 
-    use super::{DeclList, StmtList, wgsl_decls, wgsl_stmts};
+    use super::{DeclList, ModuleTemplate, StmtList, wgsl_decls, wgsl_stmts};
 
     #[test]
     fn wgsl_stmts_produces_flat_statements_without_braces() {
@@ -327,5 +434,31 @@ mod tests {
             }
         };
         assert!(outer.to_string().contains("let y = x + 1u;"));
+    }
+
+    #[test]
+    fn module_template_replaces_nested_and_repeated_placeholders() {
+        let mut template = ModuleTemplate::parse(
+            r#"
+            fn main() {
+                for (var i = 0u; i < 4u; i++) {
+                    __codegen_body();
+                }
+                __codegen_body();
+            }
+            "#,
+        )
+        .unwrap();
+
+        let body = wgsl_stmts! {
+            let x = 1u;
+            let y = x + 2u;
+        };
+        template.replace_call_stmt("__codegen_body", &body);
+
+        let rendered = template.to_string();
+        assert!(!rendered.contains("__codegen_body"));
+        assert_eq!(rendered.matches("let x = 1u;").count(), 2);
+        assert_eq!(rendered.matches("let y = x + 2u;").count(), 2);
     }
 }

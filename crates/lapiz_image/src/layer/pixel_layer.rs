@@ -11,6 +11,7 @@ use lapiz_render::{
     uniform_buffer::UniformBuffer,
     wesl_jit,
 };
+use lapiz_wesl::codegen::ModuleTemplate;
 use moxcms::ColorProfile;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupLayoutDescriptor, ComputePass, ComputePipeline,
@@ -77,19 +78,24 @@ impl Layer for PixelLayer {
         let blend_func = blend_funcs
             .get(blend_func_id)
             .unwrap_or_else(|| panic!("Blend function {} not found", blend_func_id));
-        let shader = include_str!("../blend_layers.wesl").replace(
-            "//CODEGEN_BLEND_FUNC",
+        let mut template = ModuleTemplate::parse(include_str!("../blend_layers.wesl")).unwrap();
+        template.replace_call_stmt(
+            "__codegen_blend",
             &blend_func.wgsl_function_call("src", "dst"),
         );
+        let shader = template.into_unit();
 
-        let without_overrider_shader =
-            wesl_jit::compile_wesl_with_config(shader.clone(), &[&image::PACKAGE], |compiler| {
+        let without_overrider_shader = wesl_jit::compile_wesl_unit_with_config(
+            shader.clone(),
+            &[&image::PACKAGE],
+            |compiler| {
                 compiler.options.features.set("OVERRIDER", false);
-            })
-            .unwrap();
+            },
+        )
+        .unwrap();
 
         let with_overrider_shader =
-            wesl_jit::compile_wesl_with_config(shader, &[&image::PACKAGE], |compiler| {
+            wesl_jit::compile_wesl_unit_with_config(shader, &[&image::PACKAGE], |compiler| {
                 compiler.options.features.set("OVERRIDER", true);
             })
             .unwrap();

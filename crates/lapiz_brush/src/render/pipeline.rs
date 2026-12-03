@@ -27,7 +27,7 @@ use lapiz_render::{
     uniform_buffer::DynamicUniformBuffer,
     wesl_jit,
 };
-use lapiz_wesl::codegen::{DeclList, wgsl_stmts};
+use lapiz_wesl::codegen::{DeclList, ModuleTemplate, wgsl_stmts};
 #[allow(
     clippy::wildcard_imports,
     reason = "wesl quote macros resolve syntax types from this prelude"
@@ -209,7 +209,7 @@ impl BrushMainPipeline {
         }
         let bounds = Ident::new(layer_bounds_ident(output));
         let bounds_decl = quote_declaration! { var<private> #bounds: vec4i; };
-        let reset = quote_statement! { #bounds = vec4i(0); };
+        let reset = quote_statement! { #bounds = vec4i(0); }.into();
         let save = wgsl_stmts! {
             batch_bounds.entries[index].bounds = #bounds;
             accumulated_bounds = union_bounds(accumulated_bounds, #bounds);
@@ -219,13 +219,6 @@ impl BrushMainPipeline {
             let dispatch_index = bounds.xy + vec2i(id.xy);
             if any(dispatch_index >= bounds.zw) { return; }
         };
-        let template = include_str!("brush_main.wesl")
-            .replace("//CODEGEN_RESOURCES", &declarations.to_string())
-            .replace("//CODEGEN_BOUNDS", &bounds_decl.to_string())
-            .replace("//CODEGEN_GRAPH", &compiled.code.to_string())
-            .replace("//CODEGEN_RESET_BOUNDS", &reset.to_string())
-            .replace("//CODEGEN_SAVE_BOUNDS", &save.to_string())
-            .replace("//CODEGEN_DISPATCH", &dispatch.to_string());
 
         let (_, output_entries, output_declarations) = GraphValueType::push_shader_layout(
             &output_type,
@@ -251,18 +244,23 @@ impl BrushMainPipeline {
         {
             body.inject_body(&mut helpers);
         }
-        let output_declarations = output_declarations.to_string();
-        let helpers = helpers.to_string();
 
-        let compile = |is_eval| -> Result<String> {
-            let shader = template
-                .replace(
-                    "//CODEGEN_OUTPUT",
-                    if is_eval { "" } else { &output_declarations },
-                )
-                .replace("//CODEGEN_HELPERS", &helpers);
-            wesl_jit::compile_wesl_with_config(
-                shader,
+        let mut base_template = ModuleTemplate::parse(include_str!("brush_main.wesl"))?;
+        base_template.add_declarations(declarations);
+        base_template.add_declarations(helpers);
+        base_template.add_declaration(bounds_decl);
+        base_template.replace_call_stmt("__codegen_graph", &compiled.code);
+        base_template.replace_call_stmt("__codegen_reset_bounds", &reset);
+        base_template.replace_call_stmt("__codegen_save_bounds", &save);
+        base_template.replace_call_stmt("__codegen_dispatch", &dispatch);
+
+        let compile = |is_eval: bool| -> Result<String> {
+            let mut template = base_template.clone();
+            if !is_eval {
+                template.add_declarations(output_declarations.clone());
+            }
+            wesl_jit::compile_wesl_unit_with_config(
+                template.into_unit(),
                 &[&image::PACKAGE, &render::PACKAGE, &brush::PACKAGE],
                 |compiler| {
                     compiler.options.features.set("EVAL", is_eval);
