@@ -18,9 +18,8 @@ use lapiz_render::{
     render,
     uniform_buffer::{DynamicUniformBuffer, UniformBuffer},
     util::DevicePollExt as _,
-    wesl_jit,
 };
-use lapiz_wesl::codegen::ModuleTemplate;
+use lapiz_wesl::{codegen::ModuleTemplate, jit::JitCompiler};
 use tracing::{error, info};
 use wesl_core::include_wesl;
 use wgpu::{
@@ -449,18 +448,11 @@ impl Bucket {
             "__codegen_blend",
             &blend_function.wgsl_function_call("src", "dst"),
         );
-        let shader = wesl_jit::compile_wesl_unit_with_config_and_include(
-            template.into_unit(),
-            &[&image::PACKAGE, &render::PACKAGE],
-            |resolver| {
-                resolver.add_module(
-                    "package::types".parse().unwrap(),
-                    include_str!("../shaders/types.wesl").into(),
-                );
-            },
-            |_| {},
-        )
-        .unwrap();
+        let shader = JitCompiler::new(template)
+            .with_packages([&image::PACKAGE, &render::PACKAGE])
+            .with_module("package::types", include_str!("../shaders/types.wesl"))
+            .compile()
+            .unwrap();
 
         let composite_shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("composite_shader"),

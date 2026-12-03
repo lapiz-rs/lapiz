@@ -6,9 +6,8 @@ use lapiz_render::{
     bind_group_entries::BindGroupEntries,
     bind_group_layout_entries::{BindGroupLayoutEntries, binding_types},
     uniform_buffer::UniformBuffer,
-    wesl_jit,
 };
-use lapiz_wesl::codegen::ModuleTemplate;
+use lapiz_wesl::{codegen::ModuleTemplate, jit::JitCompiler};
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor, ComputePass,
     ComputePipeline, ComputePipelineDescriptor, Device, PipelineLayoutDescriptor, Queue,
@@ -97,7 +96,10 @@ impl Layer for GroupLayer {
             "__codegen_blend",
             &blend_func.wgsl_function_call("src", "dst"),
         );
-        let shader = wesl_jit::compile_wesl_unit(template.into_unit(), &[&image::PACKAGE]).unwrap();
+        let shader = JitCompiler::new(template)
+            .with_package(&image::PACKAGE)
+            .compile()
+            .unwrap();
 
         let shader_module = device.create_shader_module(ShaderModuleDescriptor {
             label: "layer blend shader".into(),

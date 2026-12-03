@@ -25,9 +25,11 @@ use lapiz_render::{
     render,
     storage_buffer::StorageBuffer,
     uniform_buffer::DynamicUniformBuffer,
-    wesl_jit,
 };
-use lapiz_wesl::codegen::{DeclList, ModuleTemplate, wgsl_stmts};
+use lapiz_wesl::{
+    codegen::{DeclList, ModuleTemplate, wgsl_stmts},
+    jit::JitCompiler,
+};
 #[allow(
     clippy::wildcard_imports,
     reason = "wesl quote macros resolve syntax types from this prelude"
@@ -259,13 +261,10 @@ impl BrushMainPipeline {
             if !is_eval {
                 template.add_declarations(output_declarations.clone());
             }
-            wesl_jit::compile_wesl_unit_with_config(
-                template.into_unit(),
-                &[&image::PACKAGE, &render::PACKAGE, &brush::PACKAGE],
-                |compiler| {
-                    compiler.options.features.set("EVAL", is_eval);
-                },
-            )
+            Ok(JitCompiler::new(template)
+                .with_packages([&image::PACKAGE, &render::PACKAGE, &brush::PACKAGE])
+                .with_feature("EVAL", is_eval)
+                .compile()?)
         };
 
         let batch_layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {

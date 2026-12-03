@@ -16,8 +16,8 @@ use lapiz_render::{
     },
     storage_buffer::StorageBuffer,
     uniform_buffer::UniformBuffer,
-    wesl_jit::compile_wesl_with_config_and_include,
 };
+use lapiz_wesl::jit::JitCompiler;
 use moxcms::ColorProfile;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor, BlendState, Buffer,
@@ -61,32 +61,18 @@ fn compile_selector_shader(
         shader
     });
 
-    let shader = compile_wesl_with_config_and_include(
-        shader.to_owned(),
-        &[&color::PACKAGE],
-        |resolver| {
-            resolver.add_module(
-                "package::input_transform".parse().unwrap(),
-                input_shader.clone().into(),
-            );
-            resolver.add_module(
-                "package::image_transform".parse().unwrap(),
-                image_shader.clone().into(),
-            );
-            if let Some(shader) = &output_shader {
-                resolver.add_module(
-                    "package::output_transform".parse().unwrap(),
-                    shader.clone().into(),
-                );
-            }
-        },
-        |wesl| {
+    let shader = JitCompiler::new(shader)
+        .with_package(&color::PACKAGE)
+        .with_module("package::input_transform", input_shader)
+        .with_module("package::image_transform", image_shader)
+        .with_optional_module("package::output_transform", output_shader)
+        .with_feature("IS_SRGB_OUTPUT", srgb_output)
+        .with_options(|options| {
             // wgsl-test@0.2.35 does not yet support WESL `public` visibility keywords,
             // so lapiz_color shaders omit them.
-            wesl.options.visibility = false;
-            wesl.options.features.set("IS_SRGB_OUTPUT", srgb_output);
-        },
-    )?;
+            options.visibility = false;
+        })
+        .compile()?;
 
     let layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
         label: Some("selector transform layout"),

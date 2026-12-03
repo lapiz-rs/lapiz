@@ -24,8 +24,11 @@ use lapiz_effect::{
     },
 };
 use lapiz_image::{image, texel::TexelType};
-use lapiz_render::{bind_group_layout_entries::DynamicBindGroupLayoutEntries, render, wesl_jit};
-use lapiz_wesl::codegen::{DeclList, ModuleTemplate, StmtList};
+use lapiz_render::{bind_group_layout_entries::DynamicBindGroupLayoutEntries, render};
+use lapiz_wesl::{
+    codegen::{DeclList, ModuleTemplate, StmtList},
+    jit::JitCompiler,
+};
 #[allow(
     clippy::wildcard_imports,
     reason = "wesl quote macros resolve syntax types from this prelude"
@@ -516,18 +519,14 @@ impl BrushPresetInstance {
         template.add_declarations(declarations);
         template.replace_call_stmt("__codegen_required_spacing", &body);
 
-        let shader = wesl_jit::compile_wesl_unit_with_config_and_include(
-            template.into_unit(),
-            &[&image::PACKAGE, &render::PACKAGE],
-            |resolver| {
-                resolver.add_module(
-                    "package::brush_types".parse().unwrap(),
-                    include_str!("../shaders/brush_types.wesl").into(),
-                );
-            },
-            |_| {},
-        )
-        .context("Brush spacing WESL compilation failed")?;
+        let shader = JitCompiler::new(template)
+            .with_packages([&image::PACKAGE, &render::PACKAGE])
+            .with_module(
+                "package::brush_types",
+                include_str!("../shaders/brush_types.wesl"),
+            )
+            .compile()
+            .context("Brush spacing WESL compilation failed")?;
 
         Ok((shader, layouts, parameters))
     }

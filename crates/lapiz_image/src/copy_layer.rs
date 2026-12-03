@@ -2,8 +2,8 @@ use glam::UVec3;
 use lapiz_render::{
     bind_group_entries::BindGroupEntries,
     bind_group_layout_entries::{BindGroupLayoutEntries, binding_types},
-    wesl_jit,
 };
+use lapiz_wesl::jit::JitCompiler;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor, ComputePass,
     ComputePipeline, ComputePipelineDescriptor, Device, PipelineLayoutDescriptor,
@@ -30,14 +30,11 @@ pub struct CopyLayerPipeline {
 
 impl CopyLayerPipeline {
     pub fn new(device: &Device, format: TexelType) -> Self {
-        let shader = wesl_jit::compile_wesl_with_config(
-            include_str!("copy_layer.wesl").into(),
-            &[&image::PACKAGE],
-            |compiler| {
-                compiler.options.features.set(format.shader_def(), true);
-            },
-        )
-        .unwrap();
+        let shader = JitCompiler::new(include_str!("copy_layer.wesl"))
+            .with_package(&image::PACKAGE)
+            .with_feature(format.shader_def(), true)
+            .compile()
+            .unwrap();
 
         let layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
             label: Some("copy layer bind group layout"),

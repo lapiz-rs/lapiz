@@ -8,9 +8,12 @@ use indexmap::IndexMap;
 use lapiz_image::{image, tile::DynamicLayerStorage};
 use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
-    bind_group_layout_entries::DynamicBindGroupLayoutEntries, render, wesl_jit,
+    bind_group_layout_entries::DynamicBindGroupLayoutEntries, render,
 };
-use lapiz_wesl::codegen::{DeclList, ModuleTemplate, StmtList, wgsl_stmts};
+use lapiz_wesl::{
+    codegen::{DeclList, ModuleTemplate, StmtList, wgsl_stmts},
+    jit::JitCompiler,
+};
 use wesl::package::StaticPackage;
 #[allow(
     clippy::wildcard_imports,
@@ -981,36 +984,20 @@ fn compile_shader(
     template.replace_call_stmt("__codegen_compiled_graph", &compiled.code);
     template.replace_call_stmt("__codegen_dispatch_setup", &dispatch_setup(dispatch));
 
-    let mut deps = vec![&image::PACKAGE, &render::PACKAGE];
-    deps.extend_from_slice(dependencies);
+    let dispatch_feature = match dispatch {
+        EffectPassDispatchStrategy::Once => "DISPATCH_ONCE",
+        EffectPassDispatchStrategy::EveryBufferElement(_) => "DISPATCH_EVERY_BUFFER_ELEMENT",
+        EffectPassDispatchStrategy::EveryOutputLayerPixel(_) => "DISPATCH_EVERY_OUTPUT_LAYER_PIXEL",
+        EffectPassDispatchStrategy::EveryInputLayerPixel(_) => "DISPATCH_EVERY_INPUT_LAYER_PIXEL",
+    };
 
-    wesl_jit::compile_wesl_unit_with_config(template.into_unit(), &deps, |compiler| {
-        compiler.options.features.set("EVAL", is_eval);
-        match dispatch {
-            EffectPassDispatchStrategy::Once => {
-                compiler.options.features.set("DISPATCH_ONCE", true);
-            }
-            EffectPassDispatchStrategy::EveryBufferElement(_) => {
-                compiler
-                    .options
-                    .features
-                    .set("DISPATCH_EVERY_BUFFER_ELEMENT", true);
-            }
-            EffectPassDispatchStrategy::EveryOutputLayerPixel(_) => {
-                compiler
-                    .options
-                    .features
-                    .set("DISPATCH_EVERY_OUTPUT_LAYER_PIXEL", true);
-            }
-            EffectPassDispatchStrategy::EveryInputLayerPixel(_) => {
-                compiler
-                    .options
-                    .features
-                    .set("DISPATCH_EVERY_INPUT_LAYER_PIXEL", true);
-            }
-        }
-    })
-    .context("Effect WESL compilation failed")
+    JitCompiler::new(template)
+        .with_packages([&image::PACKAGE, &render::PACKAGE])
+        .with_packages(dependencies.iter().copied())
+        .with_feature("EVAL", is_eval)
+        .with_feature(dispatch_feature, true)
+        .compile()
+        .context("Effect WESL compilation failed")
 }
 
 fn dispatch_setup(dispatch: EffectPassDispatchStrategy) -> StmtList {

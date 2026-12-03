@@ -37,11 +37,11 @@ use lapiz_render::{
     render_context::RenderContextAppExt as _,
     storage_buffer::StorageBuffer,
     util::DevicePollExt as _,
-    wesl_jit,
 };
 use lapiz_runtime::{Renderer, event::Event as _, global::Globals};
 use lapiz_undo::BatchedUndoCommand;
 use lapiz_utils::log_err::LogErr as _;
+use lapiz_wesl::jit::JitCompiler;
 use lapiz_widgets::{
     button,
     canvas::{Frame, Path, Stroke},
@@ -1095,18 +1095,12 @@ impl PerspectiveTransformPipeline {
         with_selection: bool,
         is_target_selection: bool,
     ) -> Self {
-        let shader = wesl_jit::compile_wesl_with_config(
-            include_str!("perspective.wesl").into(),
-            &[&image::PACKAGE],
-            |compiler| {
-                compiler.options.features.set(format.shader_def(), true);
-                compiler
-                    .options
-                    .features
-                    .set("WITH_SELECTION", with_selection);
-            },
-        )
-        .unwrap();
+        let shader = JitCompiler::new(include_str!("perspective.wesl"))
+            .with_package(&image::PACKAGE)
+            .with_feature(format.shader_def(), true)
+            .with_feature("WITH_SELECTION", with_selection)
+            .compile()
+            .unwrap();
 
         let mut entries = DynamicBindGroupLayoutEntries::sequential(
             ShaderStages::COMPUTE,
@@ -1242,18 +1236,12 @@ mod tests {
     fn perspective_shader_compiles_for_all_formats() {
         for format in TexelType::ALL_POSSIBLE_FORMATS {
             for with_selection in [false, true] {
-                wesl_jit::compile_wesl_with_config(
-                    include_str!("perspective.wesl").into(),
-                    &[&image::PACKAGE],
-                    |compiler| {
-                        compiler.options.features.set(format.shader_def(), true);
-                        compiler
-                            .options
-                            .features
-                            .set("WITH_SELECTION", with_selection);
-                    },
-                )
-                .unwrap();
+                JitCompiler::new(include_str!("perspective.wesl"))
+                    .with_package(&image::PACKAGE)
+                    .with_feature(format.shader_def(), true)
+                    .with_feature("WITH_SELECTION", with_selection)
+                    .compile()
+                    .unwrap();
             }
         }
     }

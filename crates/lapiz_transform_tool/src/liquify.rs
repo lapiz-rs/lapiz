@@ -37,11 +37,11 @@ use lapiz_render::{
     bind_group_layout_entries::{DynamicBindGroupLayoutEntries, binding_types},
     render_context::RenderContextAppExt as _,
     uniform_buffer::UniformBuffer,
-    wesl_jit,
 };
 use lapiz_runtime::{Renderer, event::Event as _, global::Globals};
 use lapiz_undo::BatchedUndoCommand;
 use lapiz_utils::log_err::LogErr as _;
+use lapiz_wesl::jit::JitCompiler;
 use lapiz_widgets::{
     button,
     canvas::{Frame, Path, Stroke},
@@ -848,12 +848,10 @@ pub struct LiquifyPipeline {
 
 impl LiquifyPipeline {
     pub fn new_dab(device: &Device) -> Self {
-        let shader = wesl_jit::compile_wesl_with_config(
-            include_str!("liquify_dab.wesl").into(),
-            &[&image::PACKAGE],
-            |_| {},
-        )
-        .unwrap();
+        let shader = JitCompiler::new(include_str!("liquify_dab.wesl"))
+            .with_package(&image::PACKAGE)
+            .compile()
+            .unwrap();
 
         let entries = DynamicBindGroupLayoutEntries::sequential(
             ShaderStages::COMPUTE,
@@ -902,14 +900,11 @@ impl LiquifyPipeline {
     }
 
     pub fn new_render(device: &Device, format: TexelType) -> Self {
-        let shader = wesl_jit::compile_wesl_with_config(
-            include_str!("liquify_render.wesl").into(),
-            &[&image::PACKAGE],
-            |compiler| {
-                compiler.options.features.set(format.shader_def(), true);
-            },
-        )
-        .unwrap();
+        let shader = JitCompiler::new(include_str!("liquify_render.wesl"))
+            .with_package(&image::PACKAGE)
+            .with_feature(format.shader_def(), true)
+            .compile()
+            .unwrap();
 
         let layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
             label: Some("liquify render bind group layout"),

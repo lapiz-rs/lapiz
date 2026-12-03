@@ -3,8 +3,8 @@ use lapiz_color::shader::IccTransformShader;
 use lapiz_render::{
     bind_group_entries::BindGroupEntries,
     bind_group_layout_entries::{BindGroupLayoutEntries, binding_types},
-    wesl_jit::compile_wesl_with_config_and_include,
 };
+use lapiz_wesl::jit::JitCompiler;
 use moxcms::{ColorProfile, TransformOptions};
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor,
@@ -56,17 +56,10 @@ impl ColorProfileConvertPipeline {
             layout: &trc_layout,
             entries: &icc_transform.bindings(0),
         });
-        let shader = compile_wesl_with_config_and_include(
-            include_str!("color_space_convert.wesl").into(),
-            &[&image::PACKAGE],
-            |resolver| {
-                resolver.add_module(
-                    "package::icc_transform".parse().unwrap(),
-                    icc_shader.clone().into(),
-                );
-            },
-            |_| {},
-        )?;
+        let shader = JitCompiler::new(include_str!("color_space_convert.wesl"))
+            .with_package(&image::PACKAGE)
+            .with_module("package::icc_transform", icc_shader)
+            .compile()?;
         let shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("color_space_convert_shader"),
             source: ShaderSource::Wgsl(shader.into()),

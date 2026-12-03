@@ -20,12 +20,12 @@ lapiz_config.workspace = true
 lapiz_i18n.workspace = true
 lapiz_render.workspace = true
 lapiz_runtime.workspace = true
+lapiz_wesl.workspace = true
 lapiz_widgets.workspace = true
 moxcms.workspace = true
 parse-display.workspace = true
 rust-embed.workspace = true
 serde.workspace = true
-wesl.workspace = true
 wgpu.workspace = true
 
 [lints]
