@@ -20,12 +20,9 @@ pub fn parse_samp(sample: &Sample) -> Result<Image> {
             (width, height, alpha)
         }
     };
-    // TODO This is an unpleasant workaround. We are assuming all textures as srgb textures,
-    //      but masks should be linear. Since alpha channel won't be affected, we are manually
-    //      convert this mask here.
     let pixels = alpha
         .into_iter()
-        .flat_map(|alpha| [255, 255, 255, alpha])
+        .flat_map(|alpha| [alpha, alpha, alpha, alpha])
         .collect();
     let image = RgbaImage::from_raw(width, height, pixels)
         .ok_or_else(|| anyhow::anyhow!("failed to construct sample image"))?;
