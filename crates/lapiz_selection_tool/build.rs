@@ -1,11 +1,17 @@
 use lapiz_image::image;
+use wesl::Compiler;
 
 fn main() {
     println!("cargo:rerun-if-changed=shaders");
 
-    let mut compiler = wesl::Wesl::new("shaders");
-    compiler.add_package(&image::PACKAGE);
-    compiler.build_artifact(&"package::render".parse().unwrap(), "render");
-    compiler.build_artifact(&"package::composite".parse().unwrap(), "composite");
-    compiler.build_artifact(&"package::preview".parse().unwrap(), "preview");
+    let mut compiler = Compiler::default();
+    compiler.options.dependencies.push(&image::PACKAGE);
+
+    for name in ["render", "composite", "preview"] {
+        compiler
+            .compile(format!("shaders/{name}.wesl"))
+            .inspect_err(|e| panic!("{e}"))
+            .unwrap()
+            .write_artifact(name);
+    }
 }

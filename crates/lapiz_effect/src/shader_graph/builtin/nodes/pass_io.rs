@@ -6,9 +6,11 @@ use lapiz_i18n::t;
 use lapiz_widgets::{column, combo_box, component::component, flex::Flex, label, row, text_input};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use wesl::syntax::{
-    Declaration, DeclarationKind, Expression, Ident, Span, Spanned, Statement, TypeExpression,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::quote_statement;
 
 use crate::{

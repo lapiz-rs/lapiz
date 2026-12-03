@@ -84,13 +84,13 @@ impl Layer for PixelLayer {
 
         let without_overrider_shader =
             wesl_jit::compile_wesl_with_config(shader.clone(), &[&image::PACKAGE], |compiler| {
-                compiler.set_feature("OVERRIDER", false);
+                compiler.options.features.set("OVERRIDER", false);
             })
             .unwrap();
 
         let with_overrider_shader =
             wesl_jit::compile_wesl_with_config(shader, &[&image::PACKAGE], |compiler| {
-                compiler.set_feature("OVERRIDER", true);
+                compiler.options.features.set("OVERRIDER", true);
             })
             .unwrap();
 

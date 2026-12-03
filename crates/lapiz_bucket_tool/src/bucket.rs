@@ -21,7 +21,7 @@ use lapiz_render::{
     wesl_jit,
 };
 use tracing::{error, info};
-use wesl::include_wesl;
+use wesl_core::include_wesl;
 use wgpu::{
     BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindGroupLayoutDescriptor,
     BindingResource, BufferUsages, ComputePassDescriptor, ComputePipeline,

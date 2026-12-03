@@ -10,7 +10,7 @@ publish.workspace = true
 encase.workspace = true
 lapiz_image.workspace = true
 lapiz_render.workspace = true
-wesl.workspace = true
+wesl-core.workspace = true
 wgpu.workspace = true
 
 [build-dependencies]

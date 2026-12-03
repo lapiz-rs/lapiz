@@ -43,8 +43,11 @@ impl LayerBoundsPipeline {
             include_str!("layer_bounds.wesl").into(),
             &[&image::PACKAGE],
             |compiler| {
-                compiler.set_feature(format.shader_def(), true);
-                compiler.set_feature("WITH_SELECTION", with_selection);
+                compiler.options.features.set(format.shader_def(), true);
+                compiler
+                    .options
+                    .features
+                    .set("WITH_SELECTION", with_selection);
             },
         )
         .unwrap();

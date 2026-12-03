@@ -906,7 +906,7 @@ impl LiquifyPipeline {
             include_str!("liquify_render.wesl").into(),
             &[&image::PACKAGE],
             |compiler| {
-                compiler.set_feature(format.shader_def(), true);
+                compiler.options.features.set(format.shader_def(), true);
             },
         )
         .unwrap();

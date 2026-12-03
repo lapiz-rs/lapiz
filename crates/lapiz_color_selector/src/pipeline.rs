@@ -81,7 +81,10 @@ fn compile_selector_shader(
             }
         },
         |wesl| {
-            wesl.set_feature("IS_SRGB_OUTPUT", srgb_output);
+            // wgsl-test@0.2.35 does not yet support WESL `public` visibility keywords,
+            // so lapiz_color shaders omit them.
+            wesl.options.visibility = false;
+            wesl.options.features.set("IS_SRGB_OUTPUT", srgb_output);
         },
     )?;
 

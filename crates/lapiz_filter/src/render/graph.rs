@@ -14,9 +14,11 @@ use lapiz_effect::{
         variable::GraphTypeRegistry,
     },
 };
-use wesl::syntax::{
-    Declaration, DeclarationKind, Expression, Ident, Span, Spanned, Statement, TypeExpression,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::quote_statement;
 
 /// Shader graph node that outputs the 2D integer pixel coordinates (`vec2<i32>`) of the current compute invocation.

@@ -6,7 +6,7 @@ use lapiz_render::{
     readback::{create_readback_buffer_and_schedule_copy_buffer, readback_buffer_on_submit_async},
     util::DevicePollExt as _,
 };
-use wesl::include_wesl;
+use wesl_core::include_wesl;
 use wgpu::{
     BindGroupDescriptor, BindGroupLayoutDescriptor, BindingResource, Buffer, BufferDescriptor,
     BufferUsages, ComputePassDescriptor, ComputePipeline, ComputePipelineDescriptor, Device,

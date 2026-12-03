@@ -31,7 +31,7 @@ SOFTWARE.*/
 
 //----------------------------------------------------------------------------------------
 //  1 out, 1 in...
-fn hash11(p_in: f32) -> f32 {
+public fn hash11(p_in: f32) -> f32 {
     var p = fract(p_in * 0.1031);
     p *= p + 33.33;
     p *= p + p;
@@ -40,7 +40,7 @@ fn hash11(p_in: f32) -> f32 {
 
 //----------------------------------------------------------------------------------------
 //  1 out, 2 in...
-fn hash12(p: vec2f) -> f32 {
+public fn hash12(p: vec2f) -> f32 {
     var p3 = fract(vec3f(p.x, p.y, p.x) * 0.1031);
     p3 += dot(p3, vec3f(p3.y, p3.z, p3.x) + 33.33);
     return fract((p3.x + p3.y) * p3.z);
@@ -48,7 +48,7 @@ fn hash12(p: vec2f) -> f32 {
 
 //----------------------------------------------------------------------------------------
 //  1 out, 3 in...
-fn hash13(p3_in: vec3f) -> f32 {
+public fn hash13(p3_in: vec3f) -> f32 {
     var p3 = fract(p3_in * 0.1031);
     p3 += dot(p3, vec3f(p3.z, p3.y, p3.x) + 33.33);
     return fract((p3.x + p3.y) * p3.z);
@@ -56,7 +56,7 @@ fn hash13(p3_in: vec3f) -> f32 {
 
 //----------------------------------------------------------------------------------------
 // 1 out, 4 in...
-fn hash14(p4_in: vec4f) -> f32 {
+public fn hash14(p4_in: vec4f) -> f32 {
     var p4 = fract(p4_in * vec4f(0.1031, 0.1030, 0.0973, 0.1099));
     p4 += dot(p4, vec4f(p4.w, p4.z, p4.x, p4.y) + 33.33);
     return fract((p4.x + p4.y) * (p4.z + p4.w));
@@ -64,7 +64,7 @@ fn hash14(p4_in: vec4f) -> f32 {
 
 //----------------------------------------------------------------------------------------
 //  2 out, 1 in...
-fn hash21(p: f32) -> vec2f {
+public fn hash21(p: f32) -> vec2f {
     var p3 = fract(vec3f(p) * vec3f(0.1031, 0.1030, 0.0973));
     p3 += dot(p3, vec3f(p3.y, p3.z, p3.x) + 33.33);
     return fract((vec2f(p3.x, p3.x) + vec2f(p3.y, p3.z)) * vec2f(p3.z, p3.y));
@@ -72,7 +72,7 @@ fn hash21(p: f32) -> vec2f {
 
 //----------------------------------------------------------------------------------------
 //  2 out, 2 in...
-fn hash22(p: vec2f) -> vec2f {
+public fn hash22(p: vec2f) -> vec2f {
     var p3 = fract(vec3f(p.x, p.y, p.x) * vec3f(0.1031, 0.1030, 0.0973));
     p3 += dot(p3, vec3f(p3.y, p3.z, p3.x) + 33.33);
     return fract((vec2f(p3.x, p3.x) + vec2f(p3.y, p3.z)) * vec2f(p3.z, p3.y));
@@ -80,7 +80,7 @@ fn hash22(p: vec2f) -> vec2f {
 
 //----------------------------------------------------------------------------------------
 //  2 out, 3 in...
-fn hash23(p3_in: vec3f) -> vec2f {
+public fn hash23(p3_in: vec3f) -> vec2f {
     var p3 = fract(p3_in * vec3f(0.1031, 0.1030, 0.0973));
     p3 += dot(p3, vec3f(p3.y, p3.z, p3.x) + 33.33);
     return fract((vec2f(p3.x, p3.x) + vec2f(p3.y, p3.z)) * vec2f(p3.z, p3.y));
@@ -88,7 +88,7 @@ fn hash23(p3_in: vec3f) -> vec2f {
 
 //----------------------------------------------------------------------------------------
 //  3 out, 1 in...
-fn hash31(p: f32) -> vec3f {
+public fn hash31(p: f32) -> vec3f {
     var p3 = fract(vec3f(p) * vec3f(0.1031, 0.1030, 0.0973));
     p3 += dot(p3, vec3f(p3.y, p3.z, p3.x) + 33.33);
     return fract((vec3f(p3.x, p3.x, p3.y) + vec3f(p3.y, p3.z, p3.z)) * vec3f(p3.z, p3.y, p3.x));
@@ -96,7 +96,7 @@ fn hash31(p: f32) -> vec3f {
 
 //----------------------------------------------------------------------------------------
 //  3 out, 2 in...
-fn hash32(p: vec2f) -> vec3f {
+public fn hash32(p: vec2f) -> vec3f {
     var p3 = fract(vec3f(p.x, p.y, p.x) * vec3f(0.1031, 0.1030, 0.0973));
     p3 += dot(p3, vec3f(p3.y, p3.x, p3.z) + 33.33);
     return fract((vec3f(p3.x, p3.x, p3.y) + vec3f(p3.y, p3.z, p3.z)) * vec3f(p3.z, p3.y, p3.x));
@@ -104,7 +104,7 @@ fn hash32(p: vec2f) -> vec3f {
 
 //----------------------------------------------------------------------------------------
 //  3 out, 3 in...
-fn hash33(p3_in: vec3f) -> vec3f {
+public fn hash33(p3_in: vec3f) -> vec3f {
     var p3 = fract(p3_in * vec3f(0.1031, 0.1030, 0.0973));
     p3 += dot(p3, vec3f(p3.y, p3.x, p3.z) + 33.33);
     return fract((vec3f(p3.x, p3.x, p3.y) + vec3f(p3.y, p3.x, p3.x)) * vec3f(p3.z, p3.y, p3.x));
@@ -112,7 +112,7 @@ fn hash33(p3_in: vec3f) -> vec3f {
 
 //----------------------------------------------------------------------------------------
 // 4 out, 1 in...
-fn hash41(p: f32) -> vec4f {
+public fn hash41(p: f32) -> vec4f {
     var p4 = fract(vec4f(p) * vec4f(0.1031, 0.1030, 0.0973, 0.1099));
     p4 += dot(p4, vec4f(p4.w, p4.z, p4.x, p4.y) + 33.33);
     return fract((vec4f(p4.x, p4.x, p4.y, p4.z) + vec4f(p4.y, p4.z, p4.z, p4.w)) * vec4f(p4.z, p4.y, p4.w, p4.x));
@@ -120,7 +120,7 @@ fn hash41(p: f32) -> vec4f {
 
 //----------------------------------------------------------------------------------------
 // 4 out, 2 in...
-fn hash42(p: vec2f) -> vec4f {
+public fn hash42(p: vec2f) -> vec4f {
     var p4 = fract(vec4f(p.x, p.y, p.x, p.y) * vec4f(0.1031, 0.1030, 0.0973, 0.1099));
     p4 += dot(p4, vec4f(p4.w, p4.z, p4.x, p4.y) + 33.33);
     return fract((vec4f(p4.x, p4.x, p4.y, p4.z) + vec4f(p4.y, p4.z, p4.z, p4.w)) * vec4f(p4.z, p4.y, p4.w, p4.x));
@@ -128,7 +128,7 @@ fn hash42(p: vec2f) -> vec4f {
 
 //----------------------------------------------------------------------------------------
 // 4 out, 3 in...
-fn hash43(p: vec3f) -> vec4f {
+public fn hash43(p: vec3f) -> vec4f {
     var p4 = fract(vec4f(p.x, p.y, p.z, p.x) * vec4f(0.1031, 0.1030, 0.0973, 0.1099));
     p4 += dot(p4, vec4f(p4.w, p4.z, p4.x, p4.y) + 33.33);
     return fract((vec4f(p4.x, p4.x, p4.y, p4.z) + vec4f(p4.y, p4.z, p4.z, p4.w)) * vec4f(p4.z, p4.y, p4.w, p4.x));
@@ -136,7 +136,7 @@ fn hash43(p: vec3f) -> vec4f {
 
 //----------------------------------------------------------------------------------------
 // 4 out, 4 in...
-fn hash44(p4_in: vec4f) -> vec4f {
+public fn hash44(p4_in: vec4f) -> vec4f {
     var p4 = fract(p4_in * vec4f(0.1031, 0.1030, 0.0973, 0.1099));
     p4 += dot(p4, vec4f(p4.w, p4.z, p4.x, p4.y) + 33.33);
     return fract((vec4f(p4.x, p4.x, p4.y, p4.z) + vec4f(p4.y, p4.z, p4.z, p4.w)) * vec4f(p4.z, p4.y, p4.w, p4.x));

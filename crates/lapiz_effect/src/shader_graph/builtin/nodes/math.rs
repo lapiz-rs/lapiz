@@ -8,12 +8,11 @@ use lapiz_i18n::Translated;
 use lapiz_widgets::{column, combo_box};
 use parse_display::Display;
 use serde::{Deserialize, Serialize};
-use wesl::syntax::{
-    AssignmentOperator, AssignmentStatement, BinaryExpression, BinaryOperator, CompoundStatement,
-    Declaration, DeclarationKind, Expression, FunctionCall, Ident, IfClause, IfStatement,
-    LiteralExpression, ModulePath, NamedComponentExpression, PathOrigin, Span, Spanned, Statement,
-    TypeExpression, UnaryExpression, UnaryOperator,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::{quote_expression, quote_statement};
 
 use crate::{

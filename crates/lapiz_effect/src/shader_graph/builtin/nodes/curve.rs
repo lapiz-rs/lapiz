@@ -3,10 +3,11 @@ use iced_core::Length;
 use lapiz_math::curve::CubicCurve;
 use lapiz_widgets::curve_edit;
 use serde::{Deserialize, Serialize};
-use wesl::syntax::{
-    Declaration, DeclarationKind, Expression, FunctionCall, Ident, ModulePath, PathOrigin, Span,
-    Spanned, Statement, TemplateArg, TypeExpression,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::quote_statement;
 
 use crate::{

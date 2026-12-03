@@ -18,6 +18,7 @@ moxcms.workspace = true
 parse-display.workspace = true
 serde.workspace = true
 wesl.workspace = true
+wesl-core.workspace = true
 wesl-quote.workspace = true
 wgpu.workspace = true
 

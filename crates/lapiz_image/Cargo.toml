@@ -38,7 +38,7 @@ rust-embed.workspace = true
 schemars.workspace = true
 serde.workspace = true
 uuid.workspace = true
-wesl.workspace = true
+wesl-core.workspace = true
 wgpu.workspace = true
 
 [build-dependencies]

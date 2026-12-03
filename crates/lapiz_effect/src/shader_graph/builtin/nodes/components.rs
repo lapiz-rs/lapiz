@@ -3,10 +3,11 @@ use iced_core::Length;
 use lapiz_effect_derive::stateless;
 use lapiz_i18n::Translated;
 use lapiz_widgets::combo_box;
-use wesl::syntax::{
-    Declaration, DeclarationKind, Expression, FunctionCall, Ident, NamedComponentExpression, Span,
-    Spanned, Statement, TypeExpression,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::quote_statement;
 
 use crate::{

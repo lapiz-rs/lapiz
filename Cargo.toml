@@ -211,8 +211,9 @@ uuid = { version = "1", features = ["serde", "v4", "v5"] }
 variadics_please = "2"
 wasm-bindgen-futures = "0.4"
 web-sys = "=0.3.85"
-wesl = { version = "0.4", features = ["naga-ext", "package"] }
-wesl-quote = "0.4"
+wesl = { version = "0.6.0", features = ["naga-ext", "package"] }
+wesl-core = "0.1.0"
+wesl-quote = "0.6.0"
 wgpu = "29"
 windows = "0.62"
 winit = "0.31.0-beta.3"

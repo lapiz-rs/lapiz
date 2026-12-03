@@ -1,26 +1,26 @@
-struct Rect {
+public struct Rect {
     min: vec2f,
     max: vec2f,
 }
 
-struct IRect {
+public struct IRect {
     min: vec2i,
     max: vec2i,
 }
 
-struct URect {
+public struct URect {
     min: vec2u,
     max: vec2u,
 }
 
-const PI: f32 = 3.14159265359;
-const FRAC_PI_2: f32 = 1.57079632679;
-const INV_PI: f32 = 0.31830988618;
-const INV_FRAC_PI_2: f32 = 0.63661977236;
-const TAU: f32 = 6.28318530718;
-const INV_TAU: f32 = 0.15915494309;
+public const PI: f32 = 3.14159265359;
+public const FRAC_PI_2: f32 = 1.57079632679;
+public const INV_PI: f32 = 0.31830988618;
+public const INV_FRAC_PI_2: f32 = 0.63661977236;
+public const TAU: f32 = 6.28318530718;
+public const INV_TAU: f32 = 0.15915494309;
 
-fn div_ceil(lhs: u32, rhs: u32) -> u32 {
+public fn div_ceil(lhs: u32, rhs: u32) -> u32 {
     let d = lhs / rhs;
     let r = lhs % rhs;
     if r > 0u {
@@ -30,7 +30,7 @@ fn div_ceil(lhs: u32, rhs: u32) -> u32 {
     }
 }
 
-fn rotate_mat3x3(angle: f32) -> mat3x3<f32> {
+public fn rotate_mat3x3(angle: f32) -> mat3x3<f32> {
     let c = cos(angle);
     let s = sin(angle);
     return mat3x3<f32>(
@@ -40,7 +40,7 @@ fn rotate_mat3x3(angle: f32) -> mat3x3<f32> {
     );
 }
 
-fn rotate_mat2x2(angle: f32) -> mat2x2<f32> {
+public fn rotate_mat2x2(angle: f32) -> mat2x2<f32> {
     let c = cos(angle);
     let s = sin(angle);
     return mat2x2<f32>(
@@ -49,7 +49,7 @@ fn rotate_mat2x2(angle: f32) -> mat2x2<f32> {
     );
 }
 
-fn inverse_mat3x3(matrix: mat3x3<f32>) -> mat3x3<f32> {
+public fn inverse_mat3x3(matrix: mat3x3<f32>) -> mat3x3<f32> {
     let tmp0 = cross(matrix[1], matrix[2]);
     let tmp1 = cross(matrix[2], matrix[0]);
     let tmp2 = cross(matrix[0], matrix[1]);
@@ -57,7 +57,7 @@ fn inverse_mat3x3(matrix: mat3x3<f32>) -> mat3x3<f32> {
     return transpose(mat3x3<f32>(tmp0 * inv_det, tmp1 * inv_det, tmp2 * inv_det));
 }
 
-fn transform_rect(rect: Rect, mat: mat3x3f) -> Rect {
+public fn transform_rect(rect: Rect, mat: mat3x3f) -> Rect {
     let p0 = mat * vec3f(rect.min, 1.0);
     let p1 = mat * vec3f(rect.max.x, rect.min.y, 1.0);
     let p2 = mat * vec3f(rect.min.x, rect.max.y, 1.0);
@@ -67,7 +67,7 @@ fn transform_rect(rect: Rect, mat: mat3x3f) -> Rect {
     return Rect(min, max);
 }
 
-fn scale_rotate_transform(scale: vec2f, angle: f32, translation: vec2f) -> mat3x3f {
+public fn scale_rotate_transform(scale: vec2f, angle: f32, translation: vec2f) -> mat3x3f {
     let c = cos(angle);
     let s = sin(angle);
     return mat3x3f(
@@ -77,7 +77,7 @@ fn scale_rotate_transform(scale: vec2f, angle: f32, translation: vec2f) -> mat3x
     );
 }
 
-fn scale_rotate_transform_inv(scale: vec2f, angle: f32, translation: vec2f) -> mat3x3f {
+public fn scale_rotate_transform_inv(scale: vec2f, angle: f32, translation: vec2f) -> mat3x3f {
     let c = cos(angle);
     let s = sin(angle);
     let inv_scale = 1.0 / scale;
@@ -89,7 +89,7 @@ fn scale_rotate_transform_inv(scale: vec2f, angle: f32, translation: vec2f) -> m
     );
 }
 
-fn scale_rotate_transform_anchored(scale: vec2f, angle: f32, translation: vec2f, anchor: vec2f) -> mat3x3f {
+public fn scale_rotate_transform_anchored(scale: vec2f, angle: f32, translation: vec2f, anchor: vec2f) -> mat3x3f {
     let c = cos(angle);
     let s = sin(angle);
     let m00 = c * scale.x;
@@ -105,7 +105,7 @@ fn scale_rotate_transform_anchored(scale: vec2f, angle: f32, translation: vec2f,
     );
 }
 
-fn scale_rotate_transform_anchored_inv(scale: vec2f, angle: f32, translation: vec2f, anchor: vec2f) -> mat3x3f {
+public fn scale_rotate_transform_anchored_inv(scale: vec2f, angle: f32, translation: vec2f, anchor: vec2f) -> mat3x3f {
     let c = cos(angle);
     let s = sin(angle);
     let m00 = c / scale.x;
@@ -121,15 +121,15 @@ fn scale_rotate_transform_anchored_inv(scale: vec2f, angle: f32, translation: ve
     );
 }
 
-const CUBIC_CURVE_MAX_CONTROL_POINTS: u32 = 16;
+public const CUBIC_CURVE_MAX_CONTROL_POINTS: u32 = 16;
 
-struct CubicCurve {
+public struct CubicCurve {
     control_points: array<vec2f, CUBIC_CURVE_MAX_CONTROL_POINTS>,
     derivatives: array<f32, CUBIC_CURVE_MAX_CONTROL_POINTS + 1>,
     num_control_points: u32,
 }
 
-fn sample_cubic_curve(curve: CubicCurve, x: f32) -> f32 {
+public fn sample_cubic_curve(curve: CubicCurve, x: f32) -> f32 {
     let n = curve.num_control_points;
     let cx = clamp(x, curve.control_points[0].x, curve.control_points[n - 1u].x);
 
@@ -148,11 +148,11 @@ fn sample_cubic_curve(curve: CubicCurve, x: f32) -> f32 {
     return saturate((1.0 - t) * curve.control_points[i - 1u].y + t * curve.control_points[i].y + t * (1.0 - t) * (a * (1.0 - t) + b * t));
 }
 
-fn unsigned_div_ceil(lhs: u32, rhs: u32) -> u32 {
+public fn unsigned_div_ceil(lhs: u32, rhs: u32) -> u32 {
     return (lhs + rhs - 1u) / rhs;
 }
 
-fn unsigned_div_ceil2(lhs: vec2u, rhs: vec2u) -> vec2u {
+public fn unsigned_div_ceil2(lhs: vec2u, rhs: vec2u) -> vec2u {
     return (lhs + rhs - 1u) / rhs;
 }
 
@@ -160,7 +160,7 @@ fn unsigned_div_ceil2(lhs: vec2u, rhs: vec2u) -> vec2u {
 // Copyright © 2015 Inigo Quilez
 // Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 // https://www.shadertoy.com/view/4lsXDN
-fn sdf_ellipse(pixel: vec2f, center: vec2f, ab: vec2f) -> f32
+public fn sdf_ellipse(pixel: vec2f, center: vec2f, ab: vec2f) -> f32
 {
     // symmetry
 	let p = abs(pixel - center);
@@ -191,7 +191,7 @@ fn sdf_ellipse(pixel: vec2f, center: vec2f, ab: vec2f) -> f32
     }
 }
 
-fn bezier_eval(p0: vec2f, p1: vec2f, p2: vec2f, p3: vec2f, t: f32) -> vec2f {
+public fn bezier_eval(p0: vec2f, p1: vec2f, p2: vec2f, p3: vec2f, t: f32) -> vec2f {
     let mt = 1.0 - t;
     return mt * mt * mt * p0
          + 3.0 * mt * mt * t * p1
@@ -199,21 +199,21 @@ fn bezier_eval(p0: vec2f, p1: vec2f, p2: vec2f, p3: vec2f, t: f32) -> vec2f {
          + t * t * t * p3;
 }
 
-fn bezier_tangent_eval(p0: vec2f, p1: vec2f, p2: vec2f, p3: vec2f, t: f32) -> vec2f {
+public fn bezier_tangent_eval(p0: vec2f, p1: vec2f, p2: vec2f, p3: vec2f, t: f32) -> vec2f {
     let mt = 1.0 - t;
     return 3.0 * mt * mt * (p1 - p0)
          + 6.0 * mt * t * (p2 - p1)
          + 3.0 * t * t * (p3 - p2);
 }
 
-fn circle_rectangle_intersect(circle_center: vec2f, circle_radius: f32, rect_min: vec2f, rect_max: vec2f) -> bool {
+public fn circle_rectangle_intersect(circle_center: vec2f, circle_radius: f32, rect_min: vec2f, rect_max: vec2f) -> bool {
     let xn = max(rect_min.x, min(circle_center.x, rect_max.x));
     let yn = max(rect_min.y, min(circle_center.y, rect_max.y));
     let d = length(vec2f(xn, yn) - circle_center);
     return d < circle_radius;
 }
 
-fn mix_angle(a: f32, b: f32, t: f32) -> f32 {
+public fn mix_angle(a: f32, b: f32, t: f32) -> f32 {
     let diff = (b - a) % TAU;
     let shortest = (2.0 * diff) % TAU - diff;
     return a + shortest * t;

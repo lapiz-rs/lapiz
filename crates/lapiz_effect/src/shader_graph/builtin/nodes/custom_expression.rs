@@ -21,10 +21,11 @@ use lapiz_widgets::{
 use parse_display::Display;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use wesl::syntax::{
-    AssignmentOperator, AssignmentStatement, Declaration, DeclarationKind, Ident, Span, Spanned,
-    Statement, TypeExpression,
-};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
 use wesl_quote::quote_statement;
 
 use crate::{
