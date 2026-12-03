@@ -27,6 +27,7 @@ use lapiz_render::{
     uniform_buffer::DynamicUniformBuffer,
     wesl_jit,
 };
+use lapiz_wesl::codegen::{DeclList, wgsl_stmts};
 #[allow(
     clippy::wildcard_imports,
     reason = "wesl quote macros resolve syntax types from this prelude"
@@ -178,8 +179,8 @@ impl BrushMainPipeline {
             ));
         }
 
-        let mut declarations = String::new();
-        let mut helpers = String::new();
+        let mut declarations = DeclList::new();
+        let mut helpers = DeclList::new();
         let mut layouts = Vec::new();
         let mut binding = 0;
         for (name, ty) in builtin_types
@@ -203,30 +204,28 @@ impl BrushMainPipeline {
             layouts.extend(entries.to_vec());
             declarations = shader;
             if let Some(body) = ty.generate_extra_shader_body(GraphShaderStage::Input, name) {
-                helpers.push_str(&body);
+                helpers.extend(body);
             }
         }
         let bounds = Ident::new(layer_bounds_ident(output));
-        let bounds_decl = quote_declaration! { var<private> #bounds: vec4i; }.to_string();
-        let reset = quote_statement! { #bounds = vec4i(0); }.to_string();
-        let save = format!(
-            "{}\n{}",
-            quote_statement! { batch_bounds.entries[index].bounds = #bounds; },
-            quote_statement! { accumulated_bounds = union_bounds(accumulated_bounds, #bounds); }
-        );
-        let dispatch = format!(
-            "{}\n{}\n{}",
-            quote_statement! { let bounds = batch_bounds.entries[sample_index].bounds; },
-            quote_statement! { let dispatch_index = bounds.xy + vec2i(id.xy); },
-            quote_statement! { if any(dispatch_index >= bounds.zw) { return; } }
-        );
+        let bounds_decl = quote_declaration! { var<private> #bounds: vec4i; };
+        let reset = quote_statement! { #bounds = vec4i(0); };
+        let save = wgsl_stmts! {
+            batch_bounds.entries[index].bounds = #bounds;
+            accumulated_bounds = union_bounds(accumulated_bounds, #bounds);
+        };
+        let dispatch = wgsl_stmts! {
+            let bounds = batch_bounds.entries[sample_index].bounds;
+            let dispatch_index = bounds.xy + vec2i(id.xy);
+            if any(dispatch_index >= bounds.zw) { return; }
+        };
         let template = include_str!("brush_main.wesl")
-            .replace("//CODEGEN_RESOURCES", &declarations)
-            .replace("//CODEGEN_BOUNDS", &bounds_decl)
-            .replace("//CODEGEN_GRAPH", &compiled.code)
-            .replace("//CODEGEN_RESET_BOUNDS", &reset)
-            .replace("//CODEGEN_SAVE_BOUNDS", &save)
-            .replace("//CODEGEN_DISPATCH", &dispatch);
+            .replace("//CODEGEN_RESOURCES", &declarations.to_string())
+            .replace("//CODEGEN_BOUNDS", &bounds_decl.to_string())
+            .replace("//CODEGEN_GRAPH", &compiled.code.to_string())
+            .replace("//CODEGEN_RESET_BOUNDS", &reset.to_string())
+            .replace("//CODEGEN_SAVE_BOUNDS", &save.to_string())
+            .replace("//CODEGEN_DISPATCH", &dispatch.to_string());
 
         let (_, output_entries, output_declarations) = GraphValueType::push_shader_layout(
             &output_type,
@@ -235,7 +234,7 @@ impl BrushMainPipeline {
             2,
             0,
             DynamicBindGroupLayoutEntries::new(ShaderStages::COMPUTE),
-            String::new(),
+            DeclList::new(),
         )?;
         let output_helpers = GraphValueType::generate_extra_shader_body(
             &output_type,
@@ -243,21 +242,25 @@ impl BrushMainPipeline {
             output,
         )
         .unwrap_or_default();
-        let extra_bodies = compiled
+        helpers.extend(output_helpers);
+        for body in compiled
             .extra_shader_bodies
             .into_iter()
-            .collect::<BTreeMap<_, _>>();
+            .collect::<BTreeMap<_, _>>()
+            .into_values()
+        {
+            body.inject_body(&mut helpers);
+        }
+        let output_declarations = output_declarations.to_string();
+        let helpers = helpers.to_string();
 
         let compile = |is_eval| -> Result<String> {
-            let mut shader = template
+            let shader = template
                 .replace(
                     "//CODEGEN_OUTPUT",
                     if is_eval { "" } else { &output_declarations },
                 )
-                .replace("//CODEGEN_HELPERS", &format!("{helpers}\n{output_helpers}"));
-            for body in extra_bodies.values() {
-                body.inject_body(&mut shader);
-            }
+                .replace("//CODEGEN_HELPERS", &helpers);
             wesl_jit::compile_wesl_with_config(
                 shader,
                 &[&image::PACKAGE, &render::PACKAGE, &brush::PACKAGE],

@@ -2,6 +2,7 @@ use glam::Vec2;
 use iced_core::Length;
 use lapiz_effect_derive::stateless;
 use lapiz_i18n::Translated;
+use lapiz_wesl::codegen::StmtList;
 use lapiz_widgets::combo_box;
 use parse_display::Display;
 use serde::{Deserialize, Serialize};
@@ -137,7 +138,7 @@ impl GraphNode for CompareNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let lhs = ctx.get_input(0)?;
         let rhs = ctx.get_input(1)?;
         let output = ctx.get_output(0)?;
@@ -150,7 +151,7 @@ impl GraphNode for CompareNode {
             CompareNodeMode::Equal => quote_statement! { let #output = #lhs == #rhs; },
         };
 
-        Ok(format!("{statement}\n"))
+        Ok(statement.into())
     }
 }
 
@@ -184,16 +185,16 @@ impl StatelessCommonGraphNode for ScalarSelectNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let condition = ctx.get_input(0)?;
         let false_value = ctx.get_input(1)?;
         let true_value = ctx.get_input(2)?;
         let output = ctx.get_output(0)?;
 
-        Ok(format!(
-            "{}\n",
+        Ok(
             quote_statement! { let #output = select(#false_value, #true_value, #condition); }
-        ))
+                .into(),
+        )
     }
 }
 
@@ -227,15 +228,15 @@ impl StatelessCommonGraphNode for VectorSelectNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let condition = ctx.get_input(0)?;
         let false_value = ctx.get_input(1)?;
         let true_value = ctx.get_input(2)?;
         let output = ctx.get_output(0)?;
 
-        Ok(format!(
-            "{}\n",
+        Ok(
             quote_statement! { let #output = select(#false_value, #true_value, #condition); }
-        ))
+                .into(),
+        )
     }
 }

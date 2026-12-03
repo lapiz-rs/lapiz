@@ -31,6 +31,7 @@ lapiz_math.workspace = true
 lapiz_render.workspace = true
 lapiz_runtime.workspace = true
 lapiz_utils.workspace = true
+lapiz_wesl.workspace = true
 lapiz_widgets.workspace = true
 log.workspace = true
 parking_lot.workspace = true

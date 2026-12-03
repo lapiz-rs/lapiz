@@ -4,6 +4,7 @@ use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
     bind_group_layout_entries::{DynamicBindGroupLayoutEntries, binding_types},
 };
+use lapiz_wesl::codegen::DeclList;
 #[allow(
     clippy::wildcard_imports,
     reason = "wesl quote macros resolve syntax types from this prelude"
@@ -70,8 +71,8 @@ fn push_storage_layout(
     group: u32,
     binding: u32,
     bindings: DynamicBindGroupLayoutEntries,
-    mut shader: String,
-) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+    mut shader: DeclList,
+) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
     let (declaration, entry) = match stage {
         GraphShaderStage::Input => (
             quote_declaration! {
@@ -86,8 +87,7 @@ fn push_storage_layout(
             binding_types::storage_buffer_sized(false, None),
         ),
     };
-    shader.push_str(&declaration.to_string());
-    shader.push('\n');
+    shader.push(declaration);
     let bindings = bindings.extend_with_indices(((binding, entry),));
     Ok((binding + 1, bindings, shader))
 }

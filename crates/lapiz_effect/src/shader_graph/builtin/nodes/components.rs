@@ -2,6 +2,7 @@ use glam::{Vec2, Vec3, Vec4};
 use iced_core::Length;
 use lapiz_effect_derive::stateless;
 use lapiz_i18n::Translated;
+use lapiz_wesl::codegen::{StmtList, wgsl_stmts};
 use lapiz_widgets::combo_box;
 #[allow(
     clippy::wildcard_imports,
@@ -143,36 +144,33 @@ impl GraphNode for SplitComponentsNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let input_vector = ctx.get_input(0)?;
         let output_x = ctx.get_output(0)?;
         let output_y = ctx.get_output(1)?;
 
         match state {
-            VectorDimension::Vec2 => Ok(format!(
-                "{}\n{}\n",
-                quote_statement! { let #output_x = #input_vector.x; },
-                quote_statement! { let #output_y = #input_vector.y; }
-            )),
+            VectorDimension::Vec2 => Ok(wgsl_stmts! {
+                let #output_x = #input_vector.x;
+                let #output_y = #input_vector.y;
+            }),
             VectorDimension::Vec3 => {
                 let output_z = ctx.get_output(2)?;
-                Ok(format!(
-                    "{}\n{}\n{}\n",
-                    quote_statement! { let #output_x = #input_vector.x; },
-                    quote_statement! { let #output_y = #input_vector.y; },
-                    quote_statement! { let #output_z = #input_vector.z; }
-                ))
+                Ok(wgsl_stmts! {
+                    let #output_x = #input_vector.x;
+                    let #output_y = #input_vector.y;
+                    let #output_z = #input_vector.z;
+                })
             }
             VectorDimension::Vec4 => {
                 let output_z = ctx.get_output(2)?;
                 let output_w = ctx.get_output(3)?;
-                Ok(format!(
-                    "{}\n{}\n{}\n{}\n",
-                    quote_statement! { let #output_x = #input_vector.x; },
-                    quote_statement! { let #output_y = #input_vector.y; },
-                    quote_statement! { let #output_z = #input_vector.z; },
-                    quote_statement! { let #output_w = #input_vector.w; }
-                ))
+                Ok(wgsl_stmts! {
+                    let #output_x = #input_vector.x;
+                    let #output_y = #input_vector.y;
+                    let #output_z = #input_vector.z;
+                    let #output_w = #input_vector.w;
+                })
             }
         }
     }
@@ -271,30 +269,29 @@ impl GraphNode for CombineComponentsNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let input_x = ctx.get_input(0)?;
         let input_y = ctx.get_input(1)?;
         let output_vector = ctx.get_output(0)?;
 
         match state {
-            VectorDimension::Vec2 => Ok(format!(
-                "{}\n",
-                quote_statement! { let #output_vector = vec2f(#input_x, #input_y); }
-            )),
+            VectorDimension::Vec2 => {
+                Ok(quote_statement! { let #output_vector = vec2f(#input_x, #input_y); }.into())
+            }
             VectorDimension::Vec3 => {
                 let input_z = ctx.get_input(2)?;
-                Ok(format!(
-                    "{}\n",
+                Ok(
                     quote_statement! { let #output_vector = vec3f(#input_x, #input_y, #input_z); }
-                ))
+                        .into(),
+                )
             }
             VectorDimension::Vec4 => {
                 let input_z = ctx.get_input(2)?;
                 let input_w = ctx.get_input(3)?;
-                Ok(format!(
-                    "{}\n",
+                Ok(
                     quote_statement! { let #output_vector = vec4f(#input_x, #input_y, #input_z, #input_w); }
-                ))
+                        .into(),
+                )
             }
         }
     }
@@ -330,17 +327,17 @@ impl StatelessCommonGraphNode for CombineColorComponentsNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let input_r = ctx.get_input(0)?;
         let input_g = ctx.get_input(1)?;
         let input_b = ctx.get_input(2)?;
         let input_a = ctx.get_input(3)?;
         let output_color = ctx.get_output(0)?;
 
-        Ok(format!(
-            "{}\n",
+        Ok(
             quote_statement! { let #output_color = vec4f(#input_r, #input_g, #input_b, #input_a); }
-        ))
+                .into(),
+        )
     }
 }
 
@@ -378,19 +375,18 @@ impl StatelessCommonGraphNode for SplitColorComponentsNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let input_color = ctx.get_input(0)?;
         let output_r = ctx.get_output(0)?;
         let output_g = ctx.get_output(1)?;
         let output_b = ctx.get_output(2)?;
         let output_a = ctx.get_output(3)?;
 
-        Ok(format!(
-            "{}\n{}\n{}\n{}\n",
-            quote_statement! { let #output_r = #input_color.r; },
-            quote_statement! { let #output_g = #input_color.g; },
-            quote_statement! { let #output_b = #input_color.b; },
-            quote_statement! { let #output_a = #input_color.a; }
-        ))
+        Ok(wgsl_stmts! {
+            let #output_r = #input_color.r;
+            let #output_g = #input_color.g;
+            let #output_b = #input_color.b;
+            let #output_a = #input_color.a;
+        })
     }
 }

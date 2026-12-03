@@ -9,6 +9,7 @@ use std::{
 use iced_core::Point;
 use indexmap::IndexMap;
 use lapiz_assets::store::AssetRegistry;
+use lapiz_wesl::codegen::StmtList;
 use parking_lot::RwLock;
 use uuid::Uuid;
 use wesl::syntax::{Expression, Ident};
@@ -595,7 +596,7 @@ impl Graph {
 
         let mut literal_bindings = Vec::new();
         let mut literal_binding_idents = HashMap::new();
-        let mut code = String::new();
+        let mut code = StmtList::new();
         for node_id in run_order.clone() {
             let node = self.nodes.get(&node_id).unwrap();
 
@@ -611,14 +612,14 @@ impl Graph {
             };
 
             match node.data.generate_code(context) {
-                Ok(node_code) => code.push_str(&node_code),
+                Ok(node_code) => code.extend(node_code),
                 Err(err) => {
                     return Err(GraphCompileError::NodeCodeGenError(
                         ContextualGraphNodeCodeGenError {
                             node_id,
                             node_title: node.data.id().to_string(),
                             err,
-                            code: code.clone(),
+                            code: code.to_string(),
                         },
                     ));
                 }
@@ -836,7 +837,7 @@ pub enum GraphCompileError {
 pub struct CompiledGraph {
     pub output_idents: Vec<Expression>,
     pub output_slot_idents: HashMap<GraphOutputSlotId, Expression>,
-    pub code: String,
+    pub code: StmtList,
     pub extra_shader_bodies: HashMap<String, Box<dyn ExtraShaderBody>>,
     pub literal_bindings: Vec<(String, GraphLiteral)>,
 }

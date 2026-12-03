@@ -1,6 +1,7 @@
 use glam::Vec2;
 use iced_core::Length;
 use lapiz_math::curve::CubicCurve;
+use lapiz_wesl::codegen::StmtList;
 use lapiz_widgets::curve_edit;
 use serde::{Deserialize, Serialize};
 #[allow(
@@ -125,7 +126,7 @@ impl GraphNode for CurveNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let num_control_points = state.control_points.len() as i64;
         let mut control_points = state.control_points.clone();
         control_points.resize(CUBIC_CURVE_MAX_CONTROL_POINTS, Vec2::ZERO);
@@ -151,18 +152,16 @@ impl GraphNode for CurveNode {
                 .join(", "),
         );
 
-        Ok(format!(
-            "{}\n",
-            quote_statement! {
-                let #output = render::math::sample_cubic_curve(
-                    render::math::CubicCurve(
-                        array<vec2f, #capacity>(#control_points_code),
-                        array<f32, #derivative_capacity>(#derivatives_code),
-                        #num_control_points
-                    ),
-                    #input_x
-                );
-            }
-        ))
+        Ok(quote_statement! {
+            let #output = render::math::sample_cubic_curve(
+                render::math::CubicCurve(
+                    array<vec2f, #capacity>(#control_points_code),
+                    array<f32, #derivative_capacity>(#derivatives_code),
+                    #num_control_points
+                ),
+                #input_x
+            );
+        }
+        .into())
     }
 }

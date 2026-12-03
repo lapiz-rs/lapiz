@@ -1,5 +1,6 @@
 use iced_core::Length;
 use lapiz_i18n::t;
+use lapiz_wesl::codegen::StmtList;
 use lapiz_widgets::{column, combo_box, text_input, text_input::default};
 use serde::{Deserialize, Serialize};
 
@@ -125,7 +126,7 @@ impl GraphNode for GraphInputNode {
         &self,
         _: &Self::State,
         _: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         Ok(Default::default())
     }
 }
@@ -239,7 +240,7 @@ impl GraphNode for GraphOutputNode {
         &self,
         _: &Self::State,
         _: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         Ok(Default::default())
     }
 }

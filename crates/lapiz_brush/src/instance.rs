@@ -25,6 +25,7 @@ use lapiz_effect::{
 };
 use lapiz_image::{image, texel::TexelType};
 use lapiz_render::{bind_group_layout_entries::DynamicBindGroupLayoutEntries, render, wesl_jit};
+use lapiz_wesl::codegen::DeclList;
 use wgpu::{BindGroupLayoutEntry, Device, Queue, ShaderStages};
 
 use crate::{
@@ -427,7 +428,7 @@ impl BrushPresetInstance {
 
         let compiled = graph.compile(Vec::new(), GraphVarIdentGenerator::default())?;
 
-        let mut declarations = String::new();
+        let mut declarations = DeclList::new();
         let mut layouts = Vec::new();
         let mut binding = 0;
         for (name, ty) in builtin_types {
@@ -486,22 +487,25 @@ impl BrushPresetInstance {
                 spacing_ty.id().id
             )
         })?;
-        let body = format!(
-            "var {output}: {output_ty};\n{}return {output};\n",
-            compiled.code
-        );
-        let mut shader = include_str!("render/brush_sample.wesl")
-            .replace("//CODEGENFLAG_COMPUTED_GRAPH_REQUIRED_SPACING", &body)
-            .replace("//CODEGENFLAG_INJECTED_RESOURCES", &declarations);
-
         for body in compiled
             .extra_shader_bodies
             .into_iter()
             .collect::<BTreeMap<_, _>>()
             .into_values()
         {
-            body.inject_body(&mut shader);
+            body.inject_body(&mut declarations);
         }
+
+        let body = format!(
+            "var {output}: {output_ty};\n{}\nreturn {output};\n",
+            compiled.code
+        );
+        let shader = include_str!("render/brush_sample.wesl")
+            .replace("//CODEGENFLAG_COMPUTED_GRAPH_REQUIRED_SPACING", &body)
+            .replace(
+                "//CODEGENFLAG_INJECTED_RESOURCES",
+                &declarations.to_string(),
+            );
 
         let shader = wesl_jit::compile_wesl_with_config_and_include(
             shader,

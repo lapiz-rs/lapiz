@@ -10,6 +10,7 @@ use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
     bind_group_layout_entries::DynamicBindGroupLayoutEntries, render, wesl_jit,
 };
+use lapiz_wesl::codegen::{DeclList, StmtList, wgsl_stmts};
 use wesl::package::StaticPackage;
 #[allow(
     clippy::wildcard_imports,
@@ -427,7 +428,7 @@ impl EffectRenderPassStage {
         is_eval: bool,
         shader_deps: &[&StaticPackage],
     ) -> Result<Self> {
-        let mut declarations = String::new();
+        let mut declarations = DeclList::new();
 
         let input_entries = {
             let mut binding = 0;
@@ -514,8 +515,8 @@ impl EffectRenderPassStage {
             bindings
         };
 
-        let template =
-            include_str!("effect_template.wesl").replace("//CODEGEN_FLAG_BINDINGS", &declarations);
+        let template = include_str!("effect_template.wesl")
+            .replace("//CODEGEN_FLAG_BINDINGS", &declarations.to_string());
 
         let wgsl = compile_shader(
             compiled,
@@ -920,7 +921,7 @@ fn compile_shader(
     is_eval: bool,
     dependencies: &[&StaticPackage],
 ) -> Result<String> {
-    let mut resource_helpers = String::new();
+    let mut resource_helpers = DeclList::new();
     for (id, source) in pass_inputs_decl {
         let ty = match source {
             EffectPassInputSlotSource::PassOutput(id) => pass_output_types
@@ -934,7 +935,7 @@ fn compile_shader(
         if let Some(body) =
             ty.generate_extra_shader_body(GraphShaderStage::Input, &pass_input_ident(*id))
         {
-            resource_helpers.push_str(&body);
+            resource_helpers.extend(body);
         }
     }
     for (name, literal) in literal_bindings {
@@ -942,7 +943,7 @@ fn compile_shader(
             .ty()
             .generate_extra_shader_body(GraphShaderStage::Input, name)
         {
-            resource_helpers.push_str(&body);
+            resource_helpers.extend(body);
         }
     }
     let mut builtin_names = builtin_literals.keys().collect::<Vec<_>>();
@@ -951,7 +952,7 @@ fn compile_shader(
         if let Some(body) =
             builtin_literals[name].generate_extra_shader_body(GraphShaderStage::Input, name)
         {
-            resource_helpers.push_str(&body);
+            resource_helpers.extend(body);
         }
     }
     for (id, target) in pass_outputs_decl {
@@ -963,15 +964,9 @@ fn compile_shader(
             },
             &pass_output_ident(*id),
         ) {
-            resource_helpers.push_str(&body);
+            resource_helpers.extend(body);
         }
     }
-
-    let setup = dispatch_setup(dispatch)?;
-    let mut shader = template
-        .replace("//CODEGEN_FLAG_RESOURCE_HELPERS", &resource_helpers)
-        .replace("//CODEGEN_FLAG_COMPILED_GRAPH", &compiled.code)
-        .replace("//CODEGEN_FLAG_DISPATCH_SETUP", &setup);
 
     for body in compiled
         .extra_shader_bodies
@@ -979,8 +974,17 @@ fn compile_shader(
         .collect::<BTreeMap<_, _>>()
         .into_values()
     {
-        body.inject_body(&mut shader);
+        body.inject_body(&mut resource_helpers);
     }
+
+    let setup = dispatch_setup(dispatch);
+    let shader = template
+        .replace(
+            "//CODEGEN_FLAG_RESOURCE_HELPERS",
+            &resource_helpers.to_string(),
+        )
+        .replace("//CODEGEN_FLAG_COMPILED_GRAPH", &compiled.code.to_string())
+        .replace("//CODEGEN_FLAG_DISPATCH_SETUP", &setup.to_string());
 
     let mut deps = vec![&image::PACKAGE, &render::PACKAGE];
     deps.extend_from_slice(dependencies);
@@ -1014,49 +1018,34 @@ fn compile_shader(
     .context("Effect WESL compilation failed")
 }
 
-fn dispatch_setup(dispatch: EffectPassDispatchStrategy) -> Result<String> {
-    Ok(match dispatch {
+fn dispatch_setup(dispatch: EffectPassDispatchStrategy) -> StmtList {
+    match dispatch {
         EffectPassDispatchStrategy::Once => quote_statement! {
             let dispatch_index = 0u;
         }
-        .to_string(),
+        .into(),
         EffectPassDispatchStrategy::EveryBufferElement(id) => {
             let name = Ident::new(pass_input_ident(id));
-            format!(
-                "{}\n{}\n",
-                quote_statement! {
-                    if id.x >= arrayLength(&#name) { return; }
-                },
-                quote_statement! {
-                    let dispatch_index = id.x;
-                }
-            )
+            wgsl_stmts! {
+                if id.x >= arrayLength(&#name) { return; }
+                let dispatch_index = id.x;
+            }
         }
         EffectPassDispatchStrategy::EveryOutputLayerPixel(id) => {
             let name = pass_output_ident(id);
             let tile_info = Ident::new(layer_tile_info_ident(&name));
-            format!(
-                "{}\n{}\n",
-                quote_statement! {
-                    if id.z >= arrayLength(&#tile_info) { return; }
-                },
-                quote_statement! {
-                    let dispatch_index = #tile_info[id.z].origin + vec2i(id.xy);
-                }
-            )
+            wgsl_stmts! {
+                if id.z >= arrayLength(&#tile_info) { return; }
+                let dispatch_index = #tile_info[id.z].origin + vec2i(id.xy);
+            }
         }
         EffectPassDispatchStrategy::EveryInputLayerPixel(id) => {
             let name = pass_input_ident(id);
             let tile_info = Ident::new(layer_tile_info_ident(&name));
-            format!(
-                "{}\n{}\n",
-                quote_statement! {
-                    if id.z >= arrayLength(&#tile_info) { return; }
-                },
-                quote_statement! {
-                    let dispatch_index = #tile_info[id.z].origin + vec2i(id.xy);
-                }
-            )
+            wgsl_stmts! {
+                if id.z >= arrayLength(&#tile_info) { return; }
+                let dispatch_index = #tile_info[id.z].origin + vec2i(id.xy);
+            }
         }
-    })
+    }
 }

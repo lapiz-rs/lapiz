@@ -97,7 +97,7 @@ fn generate_graph_node_impl(
                 _state: &Self::State,
                 ctx: #graph_path::node::GraphNodeCodeGenContext<'_>,
             ) -> ::std::result::Result<
-                ::std::string::String,
+                ::lapiz_wesl::codegen::StmtList,
                 #graph_path::node::GraphNodeCodeGenError,
             > {
                 <Self as #graph_path::node::StatelessCommonGraphNode>::generate_code(self, ctx)

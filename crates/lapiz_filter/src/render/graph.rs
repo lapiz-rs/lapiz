@@ -14,6 +14,7 @@ use lapiz_effect::{
         variable::GraphTypeRegistry,
     },
 };
+use lapiz_wesl::codegen::StmtList;
 #[allow(
     clippy::wildcard_imports,
     reason = "wesl quote macros resolve syntax types from this prelude"
@@ -46,12 +47,12 @@ impl StatelessCommonGraphNode for PixelPositionNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let output = ctx.get_output(0)?;
         Ok(quote_statement! {
             let #output = dispatch_index;
         }
-        .to_string())
+        .into())
     }
 }
 

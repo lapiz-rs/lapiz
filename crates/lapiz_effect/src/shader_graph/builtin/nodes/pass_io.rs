@@ -3,6 +3,7 @@ use std::{fmt, iter, sync::Arc};
 use anyhow::{Context as _, Result};
 use iced_core::{Length, widget::Void};
 use lapiz_i18n::t;
+use lapiz_wesl::codegen::StmtList;
 use lapiz_widgets::{column, combo_box, component::component, flex::Flex, label, row, text_input};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -246,9 +247,9 @@ impl GraphNode for PassInputNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let Some(ty) = &state.cached_ty else {
-            return Ok(String::new());
+            return Ok(StmtList::new());
         };
         let name = pass_input_ident(state.id);
 
@@ -609,9 +610,9 @@ impl GraphNode for PassOutputNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let Some(output) = &state.output else {
-            return Ok(String::new());
+            return Ok(StmtList::new());
         };
         let ty = match output {
             PassOutput::Pass(def) => def.ty.clone(),
@@ -778,20 +779,18 @@ impl GraphNode for DispatchIndexNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         if state.cached_dispatch_strategy == EffectPassDispatchStrategy::Once {
-            return Ok(String::new());
+            return Ok(StmtList::new());
         }
 
         let output = ctx.get_output(0)?;
 
-        Ok(format!(
-            "{}\n",
-            // Dispatch index is passed into graph() as a function param, and its type is dynamically aliased to
-            // correct one.
-            quote_statement! {
-                let #output = dispatch_index;
-            }
-        ))
+        // Dispatch index is passed into graph() as a function param, and its type is dynamically aliased to
+        // correct one.
+        Ok(quote_statement! {
+            let #output = dispatch_index;
+        }
+        .into())
     }
 }
