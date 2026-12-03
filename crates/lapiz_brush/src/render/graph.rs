@@ -52,7 +52,7 @@ use lapiz_render::{
         DynamicBindGroupLayoutEntries, binding_types::storage_buffer_read_only_sized,
     },
 };
-use lapiz_wesl::codegen::{DeclList, StmtList, wgsl_stmts};
+use lapiz_wesl::codegen::{DeclList, StmtList, wgsl_decls, wgsl_stmts};
 use lapiz_widgets::combo_box;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -213,7 +213,7 @@ impl GraphValueType for ComputedPenInputValueType {
 
 struct BrushNodeShaderBody {
     node: &'static str,
-    source: &'static str,
+    decls: DeclList,
 }
 
 impl ExtraShaderBody for BrushNodeShaderBody {
@@ -222,10 +222,7 @@ impl ExtraShaderBody for BrushNodeShaderBody {
     }
 
     fn inject_body(&self, decls: &mut DeclList) {
-        decls.extend(
-            DeclList::parse_declarations(self.source)
-                .unwrap_or_else(|e| panic!("{} shader body should be valid WGSL: {e}", self.node)),
-        );
+        decls.extend(self.decls.clone());
     }
 }
 
@@ -715,7 +712,15 @@ impl StatelessCommonGraphNode for FilterWithinBoundsNode {
     fn extra_shader_body(&self, mut ctx: GraphNodeInjectShaderBodyContext<'_>) {
         ctx.inject_extra_body(BrushNodeShaderBody {
             node: StatelessCommonGraphNode::id(self),
-            source: include_str!("graph/filter_within_bounds.wesl"),
+            decls: wgsl_decls! {
+                fn filter_within_bounds(pixel: vec2i, color: vec4f, bounds: render::math::Rect) -> vec4f {
+                    let pixelf = vec2f(pixel);
+                    if any(pixelf < bounds.min) || any(pixelf >= bounds.max) {
+                        return vec4f(0.0);
+                    }
+                    return color;
+                }
+            },
         });
     }
 
@@ -1285,7 +1290,23 @@ impl StatelessCommonGraphNode for EllipticalMaskNode {
     fn extra_shader_body(&self, mut ctx: GraphNodeInjectShaderBodyContext<'_>) {
         ctx.inject_extra_body(BrushNodeShaderBody {
             node: StatelessCommonGraphNode::id(self),
-            source: include_str!("graph/elliptical_mask.wesl"),
+            decls: wgsl_decls! {
+                struct BrushMask {
+                    bounds: render::math::Rect,
+                    value: f32,
+                }
+
+                fn elliptical_mask(pixel: vec2f, center: vec2f, radii: vec2f, rotation: f32) -> BrushMask {
+                    let relative = pixel - center;
+                    let rotated = render::math::rotate_mat2x2(rotation) * relative;
+                    let extent = vec2f(max(radii.x, radii.y));
+                    let distance = render::math::sdf_ellipse(rotated, vec2f(0.0), radii);
+                    return BrushMask(
+                        render::math::Rect(center - extent, center + extent),
+                        1.0 - smoothstep(0.0, 1.0, distance),
+                    );
+                }
+            },
         });
     }
 
@@ -1392,7 +1413,48 @@ impl GraphNode for PasteTextureNode {
     fn extra_shader_body(&self, _: &Self::State, mut ctx: GraphNodeInjectShaderBodyContext<'_>) {
         ctx.inject_extra_body(BrushNodeShaderBody {
             node: GraphNode::id(self),
-            source: include_str!("graph/paste_texture.wesl"),
+            decls: wgsl_decls! {
+                fn paste_texture_clamp(
+                    texture: texture_2d<u32>,
+                    pixel: vec2f,
+                    offset: vec2f,
+                    rotation: f32,
+                    scale: vec2f,
+                ) -> vec4f {
+                    if scale.x == 0.0 || scale.y == 0.0 {
+                        return vec4f(0.0);
+                    }
+                    let tex_size = vec2f(textureDimensions(texture));
+                    let inv = render::math::scale_rotate_transform_anchored_inv(scale, rotation, offset, tex_size * 0.5);
+                    let tex_px = (inv * vec3f(pixel, 1.0)).xy;
+                    if any(tex_px < vec2f(0.0)) || any(tex_px >= tex_size) {
+                        return vec4f(0.0);
+                    }
+                    return image::texture_unpack::unpack_rgba8_texel(textureLoad(texture, vec2i(floor(tex_px)), 0));
+                }
+
+                fn paste_texture_wrap(
+                    texture: texture_2d<u32>,
+                    pixel: vec2f,
+                    offset: vec2f,
+                    rotation: f32,
+                    scale: vec2f,
+                ) -> vec4f {
+                    if scale.x == 0.0 || scale.y == 0.0 {
+                        return vec4f(0.0);
+                    }
+                    let tex_dims = textureDimensions(texture);
+                    if tex_dims.x == 0u || tex_dims.y == 0u {
+                        return vec4f(0.0);
+                    }
+                    let tex_size_f = vec2f(tex_dims);
+                    let inv = render::math::scale_rotate_transform_anchored_inv(scale, rotation, offset, tex_size_f * 0.5);
+                    let tex_px = (inv * vec3f(pixel, 1.0)).xy;
+                    let tex_size = vec2i(tex_dims);
+                    let wrapped = ((vec2i(floor(tex_px)) % tex_size) + tex_size) % tex_size;
+                    return image::texture_unpack::unpack_rgba8_texel(textureLoad(texture, wrapped, 0));
+                }
+            },
         });
     }
 

@@ -6,7 +6,7 @@ use lapiz_wesl::codegen::{DeclList, StmtList};
     reason = "wesl quote macros resolve syntax types from this prelude"
 )]
 use wesl::syntax::*;
-use wesl_quote::quote_statement;
+use wesl_quote::{quote_declaration, quote_statement};
 
 use crate::{
     random_oklch_hue_chroma,
@@ -84,10 +84,14 @@ impl ExtraShaderBody for TextureSampleShaderBody {
     }
 
     fn inject_body(&self, decls: &mut DeclList) {
-        decls.extend(
-            DeclList::parse_declarations(include_str!("sample_texture.wesl"))
-                .expect("sample_texture.wesl should be valid WGSL"),
-        );
+        decls.push(quote_declaration! {
+            fn sample_texture(texture: texture_2d<u32>, pixel: vec2u) -> vec4f {
+                if any(pixel >= textureDimensions(texture)) {
+                    return vec4f(0.0);
+                }
+                return image::texture_unpack::unpack_rgba8_texel(textureLoad(texture, vec2i(pixel), 0));
+            }
+        });
     }
 }
 
