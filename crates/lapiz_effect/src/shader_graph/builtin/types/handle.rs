@@ -21,6 +21,7 @@ use lapiz_render::{
     texture::{Image, thumbnail::ImageThumbnail},
     util::DevicePollExt as _,
 };
+use lapiz_wesl::codegen::{DeclList, StmtList, wgsl_stmts};
 use lapiz_widgets::{combo_box::ComboBox, flex::Flex, label, row, space};
 use serde::{Deserialize, Serialize};
 use toml::map::Map;
@@ -133,8 +134,8 @@ impl GraphValueType for TextureType {
         group: u32,
         binding: u32,
         bindings: DynamicBindGroupLayoutEntries,
-        mut shader: String,
-    ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+        mut shader: DeclList,
+    ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
         if stage != GraphShaderStage::Input {
             bail!("Texture values cannot be shader outputs");
         }
@@ -144,13 +145,9 @@ impl GraphValueType for TextureType {
             _ => "f32",
         };
         let scalar = Ident::new(scalar.to_string());
-        shader.push_str(
-            &quote_declaration! {
-                @group(#group) @binding(#binding) var #name: texture_2d<#scalar>;
-            }
-            .to_string(),
-        );
-        shader.push('\n');
+        shader.push(quote_declaration! {
+            @group(#group) @binding(#binding) var #name: texture_2d<#scalar>;
+        });
         let bindings = bindings.extend_with_indices(((
             binding,
             binding_types::texture_2d(self.texel_type.sample_type()),
@@ -435,7 +432,7 @@ impl GraphValueType for LayerType {
         input_name: &str,
         base_index: usize,
         ctx: &mut GraphNodeCodeGenContext,
-    ) -> Result<String> {
+    ) -> Result<StmtList> {
         let pixel_position = ctx.get_input(0)?;
         let color = ctx.get_output(base_index)?;
         let bounds = ctx.get_output(base_index + 1)?;
@@ -445,13 +442,10 @@ impl GraphValueType for LayerType {
             .insert(ctx.outputs[base_index + 1], bounds.clone().into());
         let load = Ident::new(layer_load_ident(input_name));
         let input_bounds = Ident::new(layer_bounds_ident(input_name));
-        let color_stmt = quote_statement! {
+        Ok(wgsl_stmts! {
             let #color = #load(#pixel_position);
-        };
-        let bounds_stmt = quote_statement! {
             let #bounds = render::math::Rect(vec2f(#input_bounds.xy), vec2f(#input_bounds.zw));
-        };
-        Ok(format!("{}\n{}", color_stmt, bounds_stmt))
+        })
     }
 
     fn read_output_slot_to_input_variable(
@@ -459,22 +453,19 @@ impl GraphValueType for LayerType {
         output_name: &str,
         base_index: usize,
         ctx: &mut GraphNodeCodeGenContext,
-    ) -> Result<String> {
+    ) -> Result<StmtList> {
         let color = ctx.get_input(base_index)?;
         let bounds = ctx.get_input(base_index + 1)?;
         let output_bounds = Ident::new(layer_bounds_ident(output_name));
         let store = Ident::new(layer_store_ident(output_name));
-        let eval_stmt = quote_statement! {
+        Ok(wgsl_stmts! {
             @if(EVAL) { #output_bounds = vec4i(vec2i(floor((#bounds).min)), vec2i(ceil((#bounds).max))); }
-        };
-        let main_stmt = quote_statement! {
             @if(!EVAL) {
                 if all(dispatch_index >= vec2i(floor((#bounds).min))) && all(dispatch_index < vec2i(ceil((#bounds).max))) {
                     #store(dispatch_index, #color);
                 }
             }
-        };
-        Ok(format!("{}\n{}", eval_stmt, main_stmt))
+        })
     }
 
     fn push_shader_layout(
@@ -484,8 +475,8 @@ impl GraphValueType for LayerType {
         group: u32,
         binding: u32,
         bindings: DynamicBindGroupLayoutEntries,
-        mut shader: String,
-    ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+        mut shader: DeclList,
+    ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
         match stage {
             GraphShaderStage::Input | GraphShaderStage::Main => {
                 let (access, access_ident) = if stage == GraphShaderStage::Input {
@@ -500,26 +491,18 @@ impl GraphValueType for LayerType {
                     )
                 };
                 let texel = Ident::new(self.texel_type.wgpu_texel());
-                shader.push_str(
-                    &quote_declaration! {
-                        @group(#group) @binding(#binding) var #name: texture_storage_2d_array<#texel, #access_ident>;
-                    }
-                    .to_string(),
-                );
-                shader.push('\n');
+                shader.push(quote_declaration! {
+                    @group(#group) @binding(#binding) var #name: texture_storage_2d_array<#texel, #access_ident>;
+                });
                 let bindings = bindings.extend_with_indices(((
                     binding,
                     binding_types::texture_storage_2d_array(self.texel_type.wgpu_format(), access),
                 ),));
                 let tile_info_binding = binding + 1;
                 let tile_info = Ident::new(layer_tile_info_ident(name));
-                shader.push_str(
-                    &quote_declaration! {
-                        @group(#group) @binding(#tile_info_binding) var<storage, read> #tile_info: array<image::image_tiling::TileInfo>;
-                    }
-                    .to_string(),
-                );
-                shader.push('\n');
+                shader.push(quote_declaration! {
+                    @group(#group) @binding(#tile_info_binding) var<storage, read> #tile_info: array<image::image_tiling::TileInfo>;
+                });
                 let bindings = bindings.extend_with_indices(((
                     tile_info_binding,
                     binding_types::storage_buffer_read_only_sized(false, None),
@@ -527,13 +510,9 @@ impl GraphValueType for LayerType {
                 if stage == GraphShaderStage::Input {
                     let bounds_binding = binding + 2;
                     let bounds = Ident::new(layer_bounds_ident(name));
-                    shader.push_str(
-                        &quote_declaration! {
-                            @group(#group) @binding(#bounds_binding) var<storage, read> #bounds: vec4i;
-                        }
-                        .to_string(),
-                    );
-                    shader.push('\n');
+                    shader.push(quote_declaration! {
+                        @group(#group) @binding(#bounds_binding) var<storage, read> #bounds: vec4i;
+                    });
                     let bindings = bindings.extend_with_indices(((
                         bounds_binding,
                         binding_types::storage_buffer_read_only_sized(false, None),
@@ -545,13 +524,9 @@ impl GraphValueType for LayerType {
             }
             GraphShaderStage::Eval => {
                 let bounds = Ident::new(layer_bounds_ident(name));
-                shader.push_str(
-                    &quote_declaration! {
-                        @group(#group) @binding(#binding) var<storage, read_write> #bounds: vec4i;
-                    }
-                    .to_string(),
-                );
-                shader.push('\n');
+                shader.push(quote_declaration! {
+                    @group(#group) @binding(#binding) var<storage, read_write> #bounds: vec4i;
+                });
                 let bindings = bindings.extend_with_indices(((
                     binding,
                     binding_types::storage_buffer_sized(false, None),
@@ -721,7 +696,7 @@ impl GraphValueType for LayerType {
         Ok(())
     }
 
-    fn generate_extra_shader_body(&self, stage: GraphShaderStage, name: &str) -> Option<String> {
+    fn generate_extra_shader_body(&self, stage: GraphShaderStage, name: &str) -> Option<DeclList> {
         let load = Ident::new(layer_load_ident(name));
         let store = Ident::new(layer_store_ident(name));
         let texture = Ident::new(name.to_string());
@@ -754,50 +729,40 @@ impl GraphValueType for LayerType {
             ),
         };
 
-        let mut helpers = String::new();
+        let mut helpers = DeclList::new();
         match stage {
-            GraphShaderStage::Input =>
-            {
-                helpers.push_str(
-                                &quote_declaration! {
-                                    fn #load(pixel: vec2i) -> #color_ty {
-                                        var texel = #default_value;
-                                        for (var tile = 0u; tile < arrayLength(&#tile_info); tile += 1u) {
-                                            let info = #tile_info[tile];
-                                            if (pixel.x >= info.origin.x) && (pixel.x < info.origin.x + i32(image::image_tiling::TILE_SIZE))
-                                                && (pixel.y >= info.origin.y) && (pixel.y < info.origin.y + i32(image::image_tiling::TILE_SIZE)) {
-                                                texel = textureLoad(#texture, pixel - info.origin, tile);
-                                                break;
-                                            }
-                                        }
-                                        return #unpack;
-                                    }
-                                }
-                                .to_string(),
-                            )
+            GraphShaderStage::Input => {
+                helpers.push(quote_declaration! {
+                    fn #load(pixel: vec2i) -> #color_ty {
+                        var texel = #default_value;
+                        for (var tile = 0u; tile < arrayLength(&#tile_info); tile += 1u) {
+                            let info = #tile_info[tile];
+                            if (pixel.x >= info.origin.x) && (pixel.x < info.origin.x + i32(image::image_tiling::TILE_SIZE))
+                                && (pixel.y >= info.origin.y) && (pixel.y < info.origin.y + i32(image::image_tiling::TILE_SIZE)) {
+                                texel = textureLoad(#texture, pixel - info.origin, tile);
+                                break;
+                            }
+                        }
+                        return #unpack;
+                    }
+                });
             }
-,
-            GraphShaderStage::Eval =>{},
-            GraphShaderStage::Main =>{
-
-                helpers.push_str(
-                    &quote_declaration! {
-                        @if(!EVAL) fn #store(pixel: vec2i, color: #color_ty) {
-                            for (var tile = 0u; tile < arrayLength(&#tile_info); tile += 1u) {
-                                let info = #tile_info[tile];
-                                if (pixel.x >= info.origin.x) && (pixel.x < info.origin.x + i32(image::image_tiling::TILE_SIZE))
-                                    && (pixel.y >= info.origin.y) && (pixel.y < info.origin.y + i32(image::image_tiling::TILE_SIZE)) {
-                                    textureStore(#texture, pixel - info.origin, tile, #pack);
-                                    return;
-                                }
+            GraphShaderStage::Eval => {}
+            GraphShaderStage::Main => {
+                helpers.push(quote_declaration! {
+                    @if(!EVAL) fn #store(pixel: vec2i, color: #color_ty) {
+                        for (var tile = 0u; tile < arrayLength(&#tile_info); tile += 1u) {
+                            let info = #tile_info[tile];
+                            if (pixel.x >= info.origin.x) && (pixel.x < info.origin.x + i32(image::image_tiling::TILE_SIZE))
+                                && (pixel.y >= info.origin.y) && (pixel.y < info.origin.y + i32(image::image_tiling::TILE_SIZE)) {
+                                textureStore(#texture, pixel - info.origin, tile, #pack);
+                                return;
                             }
                         }
                     }
-                    .to_string(),
-                );
-            },
+                });
+            }
         }
-        helpers.push('\n');
         Some(helpers)
     }
 
@@ -900,13 +865,13 @@ impl GraphValueType for ArrayType {
         input_name: &str,
         base_index: usize,
         ctx: &mut GraphNodeCodeGenContext,
-    ) -> Result<String> {
+    ) -> Result<StmtList> {
         let output = ctx.get_output(base_index)?;
         let name = Ident::new(input_name.to_string());
         let loaded = self
             .element_type
             .decode_storage_expr(quote_expression! { #name[dispatch_index] });
-        Ok(format!("{}\n", quote_statement! { let #output = #loaded; }))
+        Ok(quote_statement! { let #output = #loaded; }.into())
     }
 
     fn read_output_slot_to_input_variable(
@@ -914,16 +879,13 @@ impl GraphValueType for ArrayType {
         output_name: &str,
         base_index: usize,
         ctx: &mut GraphNodeCodeGenContext,
-    ) -> Result<String> {
+    ) -> Result<StmtList> {
         let index = ctx.get_input(base_index)?;
         let value = self
             .element_type
             .encode_storage_expr(ctx.get_input(base_index + 1)?);
         let output = Ident::new(output_name.to_string());
-        Ok(format!(
-            "{}\n",
-            quote_statement! { @if(!EVAL) { #output[#index] = #value; } }
-        ))
+        Ok(quote_statement! { @if(!EVAL) { #output[#index] = #value; } }.into())
     }
 
     fn push_shader_layout(
@@ -933,8 +895,8 @@ impl GraphValueType for ArrayType {
         group: u32,
         binding: u32,
         bindings: DynamicBindGroupLayoutEntries,
-        shader: String,
-    ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+        shader: DeclList,
+    ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
         let element = self
             .element_type
             .wgsl_storage_type_name()

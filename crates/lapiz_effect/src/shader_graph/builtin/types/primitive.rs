@@ -9,6 +9,7 @@ use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
     bind_group_layout_entries::DynamicBindGroupLayoutEntries,
 };
+use lapiz_wesl::codegen::{DeclList, StmtList};
 use lapiz_widgets::{
     checkbox, context_menu, label, menu, menu::Menu, row, spin_box, spin_slider,
     spin_slider::SliderScale,
@@ -258,8 +259,8 @@ impl GraphValueType for F32Type {
         group: u32,
         binding: u32,
         bindings: DynamicBindGroupLayoutEntries,
-        shader: String,
-    ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+        shader: DeclList,
+    ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
         push_storage_layout(stage, "f32", name, group, binding, bindings, shader)
     }
 
@@ -469,8 +470,8 @@ impl GraphValueType for I32Type {
         group: u32,
         binding: u32,
         bindings: DynamicBindGroupLayoutEntries,
-        shader: String,
-    ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+        shader: DeclList,
+    ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
         push_storage_layout(stage, "i32", name, group, binding, bindings, shader)
     }
 
@@ -575,8 +576,8 @@ impl GraphValueType for U32Type {
         group: u32,
         binding: u32,
         bindings: DynamicBindGroupLayoutEntries,
-        shader: String,
-    ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+        shader: DeclList,
+    ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
         push_storage_layout(stage, "u32", name, group, binding, bindings, shader)
     }
 
@@ -694,8 +695,8 @@ impl GraphValueType for BoolType {
         group: u32,
         binding: u32,
         bindings: DynamicBindGroupLayoutEntries,
-        shader: String,
-    ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+        shader: DeclList,
+    ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
         push_storage_layout(stage, "u32", name, group, binding, bindings, shader)
     }
 
@@ -704,13 +705,10 @@ impl GraphValueType for BoolType {
         input_name: &str,
         base_index: usize,
         ctx: &mut GraphNodeCodeGenContext,
-    ) -> Result<String> {
+    ) -> Result<StmtList> {
         let output = ctx.get_output(base_index)?;
         let decoded = self.decode_storage_expr(Ident::new(input_name.to_string()).into());
-        Ok(format!(
-            "{}\n",
-            quote_statement! { let #output = #decoded; }
-        ))
+        Ok(quote_statement! { let #output = #decoded; }.into())
     }
 
     fn read_output_slot_to_input_variable(
@@ -718,13 +716,10 @@ impl GraphValueType for BoolType {
         output_name: &str,
         base_index: usize,
         ctx: &mut GraphNodeCodeGenContext,
-    ) -> Result<String> {
+    ) -> Result<StmtList> {
         let value = self.encode_storage_expr(ctx.get_input(base_index)?);
         let output = Ident::new(output_name.to_string());
-        Ok(format!(
-            "{}\n",
-            quote_statement! { @if(!EVAL) { #output = #value; } }
-        ))
+        Ok(quote_statement! { @if(!EVAL) { #output = #value; } }.into())
     }
 
     fn push_shader_binding<'a>(

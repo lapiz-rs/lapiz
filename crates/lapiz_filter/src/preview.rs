@@ -17,9 +17,8 @@ use lapiz_image::{
     texel::TexelType,
     tile::{GpuTileStorage, LayerBinding},
 };
-use lapiz_render::{
-    render, resources::FullscreenVertex, wesl_jit::compile_wesl_with_config_and_include,
-};
+use lapiz_render::{render, resources::FullscreenVertex};
+use lapiz_wesl::jit::JitCompiler;
 use lapiz_widgets::shader;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindGroupLayoutDescriptor,
@@ -235,13 +234,10 @@ pub(crate) struct FilterPreviewPipeline {
 impl shader::Pipeline for FilterPreviewPipeline {
     fn new(device: &Device, _queue: &Queue, format: TextureFormat) -> Self {
         let fullscreen_vertex = FullscreenVertex::new(device);
-        let wgsl = compile_wesl_with_config_and_include(
-            include_str!("shaders/filter_preview.wesl").into(),
-            &[&image::PACKAGE, &render::PACKAGE],
-            |_| {},
-            |_| {},
-        )
-        .expect("filter preview shader should compile");
+        let wgsl = JitCompiler::new(include_str!("shaders/filter_preview.wesl"))
+            .with_packages([&image::PACKAGE, &render::PACKAGE])
+            .compile()
+            .expect("filter preview shader should compile");
         let shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("filter preview shader"),
             source: ShaderSource::Wgsl(wgsl.into()),

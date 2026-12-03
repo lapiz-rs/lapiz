@@ -17,8 +17,8 @@ use lapiz_render::{
     bind_group_layout_entries::{BindGroupLayoutEntries, binding_types},
     resources::{FullscreenVertex, GlobalSamplers},
     uniform_buffer::UniformBuffer,
-    wesl_jit::compile_wesl_with_config_and_include,
 };
+use lapiz_wesl::jit::JitCompiler;
 use lapiz_widgets::shader;
 use moxcms::ColorProfile;
 use wesl_core::include_wesl;
@@ -346,18 +346,11 @@ impl CanvasRenderPipeline {
             bind_group_layouts: &[Some(&main_layout), Some(&trc_layout)],
             immediate_size: 0,
         });
-        let shader = compile_wesl_with_config_and_include(
-            include_str!("shaders/canvas_render.wesl").into(),
-            &[&PACKAGE],
-            |resolver| {
-                resolver.add_module(
-                    "package::icc_transform".parse().unwrap(),
-                    icc_shader.clone().into(),
-                );
-            },
-            |_| {},
-        )
-        .unwrap();
+        let shader = JitCompiler::new(include_str!("shaders/canvas_render.wesl"))
+            .with_package(&PACKAGE)
+            .with_module("package::icc_transform", icc_shader)
+            .compile()
+            .unwrap();
         let shader_module = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("canvas shader"),
             source: ShaderSource::Wgsl(shader.into()),

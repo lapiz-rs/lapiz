@@ -1,6 +1,7 @@
 use std::array::from_fn;
 
 use anyhow::{Result, ensure};
+use lapiz_wesl::codegen::DeclList;
 use moxcms::{
     Chromaticity, CmsError, ColorProfile, DataColorSpace, LutStore, LutType, LutWarehouse,
     Matrix3d, ParametricCurve, RenderingIntent, ToneReprCurve, TransferCharacteristics,
@@ -28,7 +29,7 @@ pub(super) fn build(
 ) -> Result<IccTransformShader> {
     let mut builder = Pipeline {
         prefix: ident,
-        shader: String::new(),
+        shader: DeclList::new(),
         device,
         buffers: Vec::new(),
         next: 0,
@@ -58,12 +59,9 @@ pub(super) fn build(
         );
         let scale = builder.next_function_name();
         // Full chromatic adaptation preserves the PCS matrix and scales media whites.
-        builder.shader.push_str(
-            &quote_declaration! {
-                fn #scale(c: vec3f) -> vec3f { return c * vec3f(#x, #y, #z); }
-            }
-            .to_string(),
-        );
+        builder.shader.push(quote_declaration! {
+            fn #scale(c: vec3f) -> vec3f { return c * vec3f(#x, #y, #z); }
+        });
         stages.push(scale);
     }
     if let Some(dst) = dst {
@@ -72,7 +70,7 @@ pub(super) fn build(
     builder.compose_function(&Ident::new(ident.to_owned()), &stages);
 
     Ok(IccTransformShader {
-        shader: builder.shader,
+        shader: builder.shader.to_string(),
         table_buffers: builder.buffers,
     })
 }
@@ -80,7 +78,7 @@ pub(super) fn build(
 /// Internal builder that accumulates generated WGSL stage functions and GPU lookup table buffers for an [`IccTransformShader`].
 struct Pipeline<'a> {
     prefix: &'a str,
-    shader: String,
+    shader: DeclList,
     device: &'a Device,
     buffers: Vec<Buffer>,
     next: u32,
@@ -111,8 +109,7 @@ impl Pipeline<'_> {
             .body
             .statements
             .push((quote_statement! { return color; }).into());
-        self.shader
-            .push_str(&GlobalDeclaration::Function(function).to_string());
+        self.shader.push(function);
     }
 
     fn table_binding(&mut self, ident: &Ident, samples: &[f32]) -> Result<()> {
@@ -131,9 +128,9 @@ impl Pipeline<'_> {
         let binding = self.buffers.len() as u32;
         let len = samples.len() as u32;
 
-        self.shader.push_str(&quote_declaration! {
+        self.shader.push(quote_declaration! {
             @group(#group) @binding(#start_binding + #binding) var<storage, read> #ident: array<f32, #len>;
-        }.to_string());
+        });
 
         self.buffers
             .push(self.device.create_buffer_init(&BufferInitDescriptor {
@@ -157,17 +154,14 @@ impl Pipeline<'_> {
         let scale = last as f32;
 
         self.table_binding(&table, samples)?;
-        self.shader.push_str(
-            &quote_declaration! {
-                fn #ident(x: f32) -> f32 {
-                    let position = clamp(x, 0.0f, 1.0f) * #scale;
-                    let lower = u32(position);
-                    let upper = min(lower + 1u, #last);
-                    return mix(#table[lower], #table[upper], position - f32(lower));
-                }
+        self.shader.push(quote_declaration! {
+            fn #ident(x: f32) -> f32 {
+                let position = clamp(x, 0.0f, 1.0f) * #scale;
+                let lower = u32(position);
+                let upper = min(lower + 1u, #last);
+                return mix(#table[lower], #table[upper], position - f32(lower));
             }
-            .to_string(),
-        );
+        });
         Ok(ident)
     }
 
@@ -177,15 +171,12 @@ impl Pipeline<'_> {
         let [a, b, c] = m[0];
         let [d, e, f] = m[1];
         let [g, h, i] = m[2];
-        self.shader.push_str(
-            &quote_declaration! {
-                fn #ident(x: vec3f) -> vec3f {
-                    // WGSL matrices use columns, moxcms matrices use rows.
-                    return mat3x3f(#a, #d, #g, #b, #e, #h, #c, #f, #i) * x;
-                }
+        self.shader.push(quote_declaration! {
+            fn #ident(x: vec3f) -> vec3f {
+                // WGSL matrices use columns, moxcms matrices use rows.
+                return mat3x3f(#a, #d, #g, #b, #e, #h, #c, #f, #i) * x;
             }
-            .to_string(),
-        );
+        });
         Ok(ident)
     }
 
@@ -193,14 +184,11 @@ impl Pipeline<'_> {
         let ident = self.next_function_name();
         match curve {
             ToneReprCurve::Lut(lut) if lut.is_empty() => {
-                self.shader.push_str(
-                    &quote_declaration! {
-                        fn #ident(x: f32) -> f32 {
-                            return x;
-                        }
+                self.shader.push(quote_declaration! {
+                    fn #ident(x: f32) -> f32 {
+                        return x;
                     }
-                    .to_string(),
-                );
+                });
 
                 Ok(ident)
             }
@@ -208,14 +196,11 @@ impl Pipeline<'_> {
                 let gamma = f32::from(lut[0]) / 256.0;
                 ensure!(gamma > 0.0, "Positive gamma required");
                 let gamma = if inverse { gamma.recip() } else { gamma };
-                self.shader.push_str(
-                    &quote_declaration! {
-                        fn #ident(x: f32) -> f32 {
-                            return pow(clamp(x, 0.0f, 1.0f), #gamma);
-                        }
+                self.shader.push(quote_declaration! {
+                    fn #ident(x: f32) -> f32 {
+                        return pow(clamp(x, 0.0f, 1.0f), #gamma);
                     }
-                    .to_string(),
-                );
+                });
                 Ok(ident)
             }
             ToneReprCurve::Lut(lut) => {
@@ -255,18 +240,15 @@ impl Pipeline<'_> {
                     curve
                 };
 
-                self.shader.push_str(
-                    &quote_declaration! {
-                        fn #ident(x: f32) -> f32 {
-                            if x < #d {
-                                return #c * x + #f;
-                            } else {
-                                return pow(#a * x + #b, #g) + #e;
-                            }
+                self.shader.push(quote_declaration! {
+                    fn #ident(x: f32) -> f32 {
+                        if x < #d {
+                            return #c * x + #f;
+                        } else {
+                            return pow(#a * x + #b, #g) + #e;
                         }
                     }
-                    .to_string(),
-                );
+                });
                 Ok(ident)
             }
         }
@@ -275,12 +257,9 @@ impl Pipeline<'_> {
     fn map_rgb_with_function_function(&mut self, mapper: &[Ident; 3]) -> Ident {
         let ident = self.next_function_name();
         let [r, g, b] = mapper;
-        self.shader.push_str(
-            &quote_declaration! {
-                fn #ident(c: vec3f) -> vec3f { return vec3f(#r(c.x), #g(c.y), #b(c.z)); }
-            }
-            .to_string(),
-        );
+        self.shader.push(quote_declaration! {
+            fn #ident(c: vec3f) -> vec3f { return vec3f(#r(c.x), #g(c.y), #b(c.z)); }
+        });
         ident
     }
 
@@ -290,14 +269,11 @@ impl Pipeline<'_> {
         let b = self.map_with_trc_function(&curves[2], false)?;
         let channels = self.map_rgb_with_function_function(&[r, g, b]);
         let ident = self.next_function_name();
-        self.shader.push_str(
-            &quote_declaration! {
-                fn #ident(c: vec3f) -> vec3f {
-                    return #channels(clamp(c, vec3f(0.0f), vec3f(1.0f)));
-                }
+        self.shader.push(quote_declaration! {
+            fn #ident(c: vec3f) -> vec3f {
+                return #channels(clamp(c, vec3f(0.0f), vec3f(1.0f)));
             }
-            .to_string(),
-        );
+        });
         Ok(ident)
     }
 
@@ -459,44 +435,38 @@ impl Pipeline<'_> {
             let curve =
                 self.map_with_trc_function(&ToneReprCurve::Parametric(parameters), inverse)?;
             let ident = self.next_function_name();
-            self.shader.push_str(
-                &quote_declaration! {
-                    fn #ident(x: f32) -> f32 { return #curve(clamp(x, 0.0f, 1.0f)); }
-                }
-                .to_string(),
-            );
+            self.shader.push(quote_declaration! {
+                fn #ident(x: f32) -> f32 { return #curve(clamp(x, 0.0f, 1.0f)); }
+            });
             return Ok(ident);
         }
 
         if transfer == TransferCharacteristics::Linear {
             let ident = self.next_function_name();
-            self.shader.push_str(
-                &quote_declaration! {
-                    fn #ident(x: f32) -> f32 { return clamp(x, 0.0f, 1.0f); }
-                }
-                .to_string(),
-            );
+            self.shader.push(quote_declaration! {
+                fn #ident(x: f32) -> f32 { return clamp(x, 0.0f, 1.0f); }
+            });
             return Ok(ident);
         }
 
         if transfer == TransferCharacteristics::Smpte2084 {
             let ident = self.next_function_name();
             if inverse {
-                self.shader.push_str(&quote_declaration! {
+                self.shader.push(quote_declaration! {
                     fn #ident(x: f32) -> f32 {
                         if x <= 0.0f { return 0.0f; }
                         let p = pow(min(x, 1.0f), 0.1593017578125f);
                         return pow(1.0f + (0.1640625f * p - 0.1640625f) / (1.0f + 18.6875f * p), 78.84375f);
                     }
-                }.to_string());
+                });
             } else {
-                self.shader.push_str(&quote_declaration! {
+                self.shader.push(quote_declaration! {
                     fn #ident(x: f32) -> f32 {
                         if x <= 0.0f { return 0.0f; }
                         let p = pow(x, 1.0f / 78.84375f);
                         return pow(max(p - 0.8359375f, 0.0f) / (18.8515625f - 18.6875f * p), 1.0f / 0.1593017578125f);
                     }
-                }.to_string());
+                });
             }
             return Ok(ident);
         }
@@ -504,24 +474,21 @@ impl Pipeline<'_> {
         if transfer == TransferCharacteristics::Hlg {
             let ident = self.next_function_name();
             if inverse {
-                self.shader.push_str(
-                    &quote_declaration! {
-                        fn #ident(x: f32) -> f32 {
-                            let v = pow(clamp(x, 0.0f, 1.0f), 1.0f / 1.2f);
-                            if v <= 1.0f / 12.0f { return sqrt(3.0f * v); }
-                            return 0.17883277f * log(12.0f * v - 0.28466892f) + 0.55991073f;
-                        }
+                self.shader.push(quote_declaration! {
+                    fn #ident(x: f32) -> f32 {
+                        let v = pow(clamp(x, 0.0f, 1.0f), 1.0f / 1.2f);
+                        if v <= 1.0f / 12.0f { return sqrt(3.0f * v); }
+                        return 0.17883277f * log(12.0f * v - 0.28466892f) + 0.55991073f;
                     }
-                    .to_string(),
-                );
+                });
             } else {
-                self.shader.push_str(&quote_declaration! {
+                self.shader.push(quote_declaration! {
                     fn #ident(x: f32) -> f32 {
                         if x <= 0.0f { return 0.0f; }
                         if x <= 0.5f { return pow(x * x / 3.0f, 1.2f); }
                         return pow((exp((x - 0.55991073f) / 0.17883277f) + 0.28466892f) / 12.0f, 1.2f);
                     }
-                }.to_string());
+                });
             }
             return Ok(ident);
         }
@@ -531,23 +498,17 @@ impl Pipeline<'_> {
             let scale = 0.916_555_3_f32;
             if inverse {
                 // The decoded SMPTE 428 endpoint exceeds one.
-                self.shader.push_str(
-                    &quote_declaration! {
-                        fn #ident(x: f32) -> f32 {
-                            return pow(#scale * max(x, 0.0f), 1.0f / 2.6f);
-                        }
+                self.shader.push(quote_declaration! {
+                    fn #ident(x: f32) -> f32 {
+                        return pow(#scale * max(x, 0.0f), 1.0f / 2.6f);
                     }
-                    .to_string(),
-                );
+                });
             } else {
-                self.shader.push_str(
-                    &quote_declaration! {
-                        fn #ident(x: f32) -> f32 {
-                            return pow(clamp(x, 0.0f, 1.0f), 2.6f) / #scale;
-                        }
+                self.shader.push(quote_declaration! {
+                    fn #ident(x: f32) -> f32 {
+                        return pow(clamp(x, 0.0f, 1.0f), 2.6f) / #scale;
                     }
-                    .to_string(),
-                );
+                });
             }
             return Ok(ident);
         }
@@ -564,25 +525,19 @@ impl Pipeline<'_> {
             };
             // Analytic evaluation preserves the logarithmic curve's discontinuity at zero.
             if inverse {
-                self.shader.push_str(
-                    &quote_declaration! {
-                        fn #ident(x: f32) -> f32 {
-                            if x <= #cutoff { return 0.0f; }
-                            return 1.0f + log(min(x, 1.0f)) / (log(10.0f) * #power);
-                        }
+                self.shader.push(quote_declaration! {
+                    fn #ident(x: f32) -> f32 {
+                        if x <= #cutoff { return 0.0f; }
+                        return 1.0f + log(min(x, 1.0f)) / (log(10.0f) * #power);
                     }
-                    .to_string(),
-                );
+                });
             } else {
-                self.shader.push_str(
-                    &quote_declaration! {
-                        fn #ident(x: f32) -> f32 {
-                            if x <= 0.0f { return #cutoff / 2.0f; }
-                            return pow(10.0f, #power * (min(x, 1.0f) - 1.0f));
-                        }
+                self.shader.push(quote_declaration! {
+                    fn #ident(x: f32) -> f32 {
+                        if x <= 0.0f { return #cutoff / 2.0f; }
+                        return pow(10.0f, #power * (min(x, 1.0f) - 1.0f));
                     }
-                    .to_string(),
-                );
+                });
             }
             return Ok(ident);
         }
@@ -694,12 +649,9 @@ impl Pipeline<'_> {
                         [x, y, z].iter().all(|v| v.is_finite()),
                         "Finite LUT matrix bias required"
                     );
-                    self.shader.push_str(
-                        &quote_declaration! {
-                            fn #bias(c: vec3f) -> vec3f { return #matrix(c) + vec3f(#x, #y, #z); }
-                        }
-                        .to_string(),
-                    );
+                    self.shader.push(quote_declaration! {
+                        fn #bias(c: vec3f) -> vec3f { return #matrix(c) + vec3f(#x, #y, #z); }
+                    });
                     if inverse {
                         middle.extend([bias, curves]);
                     } else {
@@ -736,19 +688,16 @@ impl Pipeline<'_> {
         let table = Ident::new(format!("{}_clut", self.next_function_name()));
         self.table_binding(&table, &samples)?;
         let fetch = self.next_function_name();
-        self.shader.push_str(
-            &quote_declaration! {
-                fn #fetch(p: vec3u) -> vec3f {
-                    let i = ((p.x * #ny + p.y) * #nz + p.z) * 3u;
-                    return vec3f(#table[i], #table[i + 1u], #table[i + 2u]);
-                }
+        self.shader.push(quote_declaration! {
+            fn #fetch(p: vec3u) -> vec3f {
+                let i = ((p.x * #ny + p.y) * #nz + p.z) * 3u;
+                return vec3f(#table[i], #table[i + 1u], #table[i + 2u]);
             }
-            .to_string(),
-        );
+        });
         let ident = self.next_function_name();
         let [x, y, z] = grid.map(|v| f32::from(v - 1));
         let [ix, iy, iz] = grid.map(|v| u32::from(v - 1));
-        self.shader.push_str(&quote_declaration! {
+        self.shader.push(quote_declaration! {
             fn #ident(c: vec3f) -> vec3f {
                 let p = clamp(c, vec3f(0.0f), vec3f(1.0f)) * vec3f(#x, #y, #z);
                 let lo = vec3u(p);
@@ -760,7 +709,7 @@ impl Pipeline<'_> {
                 let e = mix(#fetch(vec3u(lo.x, hi.y, hi.z)), #fetch(hi), t.x);
                 return mix(mix(a, b, t.y), mix(d, e, t.y), t.z);
             }
-        }.to_string());
+        });
         Ok(ident)
     }
 
@@ -781,12 +730,9 @@ impl Pipeline<'_> {
             } else {
                 65535.0f32 / 32768.0
             };
-            self.shader.push_str(
-                &quote_declaration! {
-                    fn #ident(c: vec3f) -> vec3f { return c * #scale; }
-                }
-                .to_string(),
-            );
+            self.shader.push(quote_declaration! {
+                fn #ident(c: vec3f) -> vec3f { return c * #scale; }
+            });
             return Ok(ident);
         }
 
@@ -797,51 +743,39 @@ impl Pipeline<'_> {
         let (wx, wy, wz) = (white.x, white.y, white.z);
         let f = self.next_function_name();
         if inverse {
-            self.shader.push_str(
-                &quote_declaration! {
-                    fn #f(t: f32) -> f32 {
-                        if t > 216.0f / 24389.0f { return pow(t, 1.0f / 3.0f); }
-                        return (24389.0f / 27.0f * t + 16.0f) / 116.0f;
-                    }
+            self.shader.push(quote_declaration! {
+                fn #f(t: f32) -> f32 {
+                    if t > 216.0f / 24389.0f { return pow(t, 1.0f / 3.0f); }
+                    return (24389.0f / 27.0f * t + 16.0f) / 116.0f;
                 }
-                .to_string(),
-            );
-            self.shader.push_str(
-                &quote_declaration! {
-                    fn #ident(c: vec3f) -> vec3f {
-                        let v = c / vec3f(#wx, #wy, #wz);
-                        let x = #f(v.x);
-                        let y = #f(v.y);
-                        let z = #f(v.z);
-                        return vec3f((116.0f * y - 16.0f) / 100.0f,
-                            (500.0f * (x - y) + 128.0f) / 255.0f,
-                            (200.0f * (y - z) + 128.0f) / 255.0f) / #scale;
-                    }
+            });
+            self.shader.push(quote_declaration! {
+                fn #ident(c: vec3f) -> vec3f {
+                    let v = c / vec3f(#wx, #wy, #wz);
+                    let x = #f(v.x);
+                    let y = #f(v.y);
+                    let z = #f(v.z);
+                    return vec3f((116.0f * y - 16.0f) / 100.0f,
+                        (500.0f * (x - y) + 128.0f) / 255.0f,
+                        (200.0f * (y - z) + 128.0f) / 255.0f) / #scale;
                 }
-                .to_string(),
-            );
+            });
         } else {
-            self.shader.push_str(
-                &quote_declaration! {
-                    fn #f(t: f32) -> f32 {
-                        if t > 6.0f / 29.0f { return t * t * t; }
-                        return (t - 16.0f / 116.0f) * 108.0f / 841.0f;
-                    }
+            self.shader.push(quote_declaration! {
+                fn #f(t: f32) -> f32 {
+                    if t > 6.0f / 29.0f { return t * t * t; }
+                    return (t - 16.0f / 116.0f) * 108.0f / 841.0f;
                 }
-                .to_string(),
-            );
-            self.shader.push_str(
-                &quote_declaration! {
-                    fn #ident(c: vec3f) -> vec3f {
-                        let lab = c * #scale;
-                        let y = (lab.x * 100.0f + 16.0f) / 116.0f;
-                        let x = y + (lab.y * 255.0f - 128.0f) / 500.0f;
-                        let z = y - (lab.z * 255.0f - 128.0f) / 200.0f;
-                        return vec3f(#f(x), #f(y), #f(z)) * vec3f(#wx, #wy, #wz);
-                    }
+            });
+            self.shader.push(quote_declaration! {
+                fn #ident(c: vec3f) -> vec3f {
+                    let lab = c * #scale;
+                    let y = (lab.x * 100.0f + 16.0f) / 116.0f;
+                    let x = y + (lab.y * 255.0f - 128.0f) / 500.0f;
+                    let z = y - (lab.z * 255.0f - 128.0f) / 200.0f;
+                    return vec3f(#f(x), #f(y), #f(z)) * vec3f(#wx, #wy, #wz);
                 }
-                .to_string(),
-            );
+            });
         }
         Ok(ident)
     }

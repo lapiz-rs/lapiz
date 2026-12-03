@@ -10,6 +10,7 @@ use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
     bind_group_layout_entries::DynamicBindGroupLayoutEntries,
 };
+use lapiz_wesl::codegen::DeclList;
 use lapiz_widgets::{checkbox, flex::Flex, label, menu, row};
 use serde::{Deserialize, Serialize};
 use wesl::syntax::{Expression, ExpressionNode, FunctionCall, Ident, TypeExpression};
@@ -204,8 +205,8 @@ macro_rules! vector_type {
                 group: u32,
                 binding: u32,
                 bindings: DynamicBindGroupLayoutEntries,
-                shader: String,
-            ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+                shader: DeclList,
+            ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
                 push_storage_layout(stage, $wgsl, name, group, binding, bindings, shader)
             }
 

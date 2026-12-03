@@ -1,11 +1,12 @@
 use glam::{Vec2, Vec4};
 use lapiz_effect_derive::stateless;
+use lapiz_wesl::codegen::{DeclList, StmtList};
 #[allow(
     clippy::wildcard_imports,
     reason = "wesl quote macros resolve syntax types from this prelude"
 )]
 use wesl::syntax::*;
-use wesl_quote::quote_statement;
+use wesl_quote::{quote_declaration, quote_statement};
 
 use crate::{
     random_oklch_hue_chroma,
@@ -63,17 +64,15 @@ impl StatelessCommonGraphNode for GetPixelColorNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let input_texture = ctx.get_input(0)?;
         let input_position = ctx.get_input(1)?;
         let output_color = ctx.get_output(0)?;
 
-        Ok(format!(
-            "{}\n",
-            quote_statement! {
-                let #output_color = sample_texture(#input_texture, vec2u(#input_position));
-            }
-        ))
+        Ok(quote_statement! {
+            let #output_color = sample_texture(#input_texture, vec2u(#input_position));
+        }
+        .into())
     }
 }
 
@@ -84,9 +83,15 @@ impl ExtraShaderBody for TextureSampleShaderBody {
         StatelessCommonGraphNode::id(&GetPixelColorNode).into()
     }
 
-    fn inject_body(&self, shader: &mut String) {
-        shader.push('\n');
-        shader.push_str(include_str!("sample_texture.wesl"));
+    fn inject_body(&self, decls: &mut DeclList) {
+        decls.push(quote_declaration! {
+            fn sample_texture(texture: texture_2d<u32>, pixel: vec2u) -> vec4f {
+                if any(pixel >= textureDimensions(texture)) {
+                    return vec4f(0.0);
+                }
+                return image::texture_unpack::unpack_rgba8_texel(textureLoad(texture, vec2i(pixel), 0));
+            }
+        });
     }
 }
 
@@ -125,16 +130,16 @@ impl StatelessCommonGraphNode for ColorMixNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let input_color_a = ctx.get_input(0)?;
         let input_color_b = ctx.get_input(1)?;
         let input_factor = ctx.get_input(2)?;
         let output = ctx.get_output(0)?;
 
-        Ok(format!(
-            "{}\n",
+        Ok(
             quote_statement! { let #output = mix(#input_color_a, #input_color_b, #input_factor); }
-        ))
+                .into(),
+        )
     }
 }
 
@@ -167,15 +172,13 @@ impl StatelessCommonGraphNode for TextureSizeNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let input_texture = ctx.get_input(0)?;
         let output_size = ctx.get_output(0)?;
 
-        Ok(format!(
-            "{}\n",
-            quote_statement! {
-                let #output_size = vec2f(textureDimensions(#input_texture));
-            }
-        ))
+        Ok(quote_statement! {
+            let #output_size = vec2f(textureDimensions(#input_texture));
+        }
+        .into())
     }
 }

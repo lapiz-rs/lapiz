@@ -5,6 +5,7 @@ use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
     bind_group_layout_entries::{DynamicBindGroupLayoutEntries, binding_types},
 };
+use lapiz_wesl::codegen::{DeclList, StmtList};
 use lapiz_widgets::space;
 use serde::Deserialize as _;
 #[allow(
@@ -60,8 +61,8 @@ macro_rules! atomic_type {
                 group: u32,
                 binding: u32,
                 bindings: DynamicBindGroupLayoutEntries,
-                mut shader: String,
-            ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+                mut shader: DeclList,
+            ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
                 let value_type = Ident::new($wgsl.into());
                 let declaration = match stage {
                     GraphShaderStage::Input => quote_declaration! {
@@ -71,8 +72,7 @@ macro_rules! atomic_type {
                         @group(#group) @binding(#binding) var<storage, read_write> #name: atomic<#value_type>;
                     },
                 };
-                shader.push_str(&declaration.to_string());
-                shader.push('\n');
+                shader.push(declaration);
                 let entry = match stage {
                     GraphShaderStage::Input => binding_types::storage_buffer_read_only_sized(false, None),
                     GraphShaderStage::Eval | GraphShaderStage::Main => binding_types::storage_buffer_sized(false, None),
@@ -112,13 +112,13 @@ macro_rules! atomic_type {
                 input_name: &str,
                 base_index: usize,
                 ctx: &mut GraphNodeCodeGenContext,
-            ) -> Result<String> {
+            ) -> Result<StmtList> {
                 ctx.get_output(base_index)?;
                 ctx.output_slot_idents.insert(
                     ctx.outputs[base_index],
                     Ident::new(input_name.to_string()).into(),
                 );
-                Ok(String::new())
+                Ok(StmtList::new())
             }
 
             fn read_output_slot_to_input_variable(
@@ -126,10 +126,10 @@ macro_rules! atomic_type {
                 output_name: &str,
                 base_index: usize,
                 ctx: &mut GraphNodeCodeGenContext,
-            ) -> Result<String> {
+            ) -> Result<StmtList> {
                 let value = ctx.get_input(base_index)?;
                 let output = Ident::new(output_name.to_string());
-                Ok(quote_statement! { @if(!EVAL) { atomicAdd(&#output, #value); } }.to_string())
+                Ok(quote_statement! { @if(!EVAL) { atomicAdd(&#output, #value); } }.into())
             }
 
             fn default_literal(&self) -> Self::ValueType {
@@ -213,8 +213,8 @@ macro_rules! atomic_array_type {
                 group: u32,
                 binding: u32,
                 bindings: DynamicBindGroupLayoutEntries,
-                mut shader: String,
-            ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+                mut shader: DeclList,
+            ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
                 let value_type = Ident::new($wgsl.into());
                 let declaration = match stage {
                     GraphShaderStage::Input => quote_declaration! {
@@ -224,8 +224,7 @@ macro_rules! atomic_array_type {
                         @group(#group) @binding(#binding) var<storage, read_write> #name: array<atomic<#value_type>>;
                     },
                 };
-                shader.push_str(&declaration.to_string());
-                shader.push('\n');
+                shader.push(declaration);
                 let entry = match stage {
                     GraphShaderStage::Input => binding_types::storage_buffer_read_only_sized(false, None),
                     GraphShaderStage::Eval | GraphShaderStage::Main => binding_types::storage_buffer_sized(false, None),
@@ -278,14 +277,14 @@ macro_rules! atomic_array_type {
                 input_name: &str,
                 base_index: usize,
                 ctx: &mut GraphNodeCodeGenContext,
-            ) -> Result<String> {
+            ) -> Result<StmtList> {
                 ctx.get_output(base_index)?;
                 let name = Ident::new(input_name.to_string());
                 ctx.output_slot_idents.insert(
                     ctx.outputs[base_index],
                     quote_expression! { #name[dispatch_index] },
                 );
-                Ok(String::new())
+                Ok(StmtList::new())
             }
 
             fn read_output_slot_to_input_variable(
@@ -293,14 +292,11 @@ macro_rules! atomic_array_type {
                 output_name: &str,
                 base_index: usize,
                 ctx: &mut GraphNodeCodeGenContext,
-            ) -> Result<String> {
+            ) -> Result<StmtList> {
                 let index = ctx.get_input(base_index)?;
                 let value = ctx.get_input(base_index + 1)?;
                 let output = Ident::new(output_name.to_string());
-                Ok(
-                    quote_statement! { @if(!EVAL) { atomicAdd(&#output[#index], #value); } }
-                        .to_string(),
-                )
+                Ok(quote_statement! { @if(!EVAL) { atomicAdd(&#output[#index], #value); } }.into())
             }
 
             fn default_literal(&self) -> Self::ValueType {

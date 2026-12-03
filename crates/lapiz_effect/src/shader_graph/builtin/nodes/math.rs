@@ -5,6 +5,7 @@ use glam::{Vec2, Vec3, Vec4};
 use iced_core::Length;
 use lapiz_effect_derive::stateless;
 use lapiz_i18n::Translated;
+use lapiz_wesl::codegen::{StmtList, wgsl_stmts};
 use lapiz_widgets::{column, combo_box};
 use parse_display::Display;
 use serde::{Deserialize, Serialize};
@@ -313,7 +314,7 @@ impl GraphNode for ScalarMathNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let a = ctx.get_input(0)?;
         let b = ctx.get_input(1);
         let c = ctx.get_input(2);
@@ -385,10 +386,7 @@ impl GraphNode for ScalarMathNode {
         };
         let output = ctx.get_output(0)?;
 
-        Ok(format!(
-            "{}\n",
-            quote_statement! { let #output = #expression; }
-        ))
+        Ok(quote_statement! { let #output = #expression; }.into())
     }
 }
 
@@ -798,7 +796,7 @@ impl GraphNode for VectorMathNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let a = ctx.get_input(0)?;
         let b = ctx.get_input(1);
         let c = ctx.get_input(2);
@@ -883,10 +881,7 @@ impl GraphNode for VectorMathNode {
             VectorMathNodeMode::Trunc => quote_expression! { trunc(#a) },
         };
 
-        Ok(format!(
-            "{}\n",
-            quote_statement! { let #output = #expression; }
-        ))
+        Ok(quote_statement! { let #output = #expression; }.into())
     }
 }
 
@@ -1018,7 +1013,7 @@ impl GraphNode for RectMathNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let a = ctx.get_input(0)?;
         let b = ctx.get_input(1)?;
         let output = ctx.get_output(0)?;
@@ -1027,46 +1022,38 @@ impl GraphNode for RectMathNode {
             RectMathNodeMode::Union => quote_statement! {
                 let #output = render::math::Rect(min(#a.min, #b.min), max(#a.max, #b.max));
             }
-            .to_string(),
+            .into(),
             RectMathNodeMode::Intersection => quote_statement! {
                 let #output = render::math::Rect(max(#a.min, #b.min), min(#a.max, #b.max));
             }
-            .to_string(),
+            .into(),
             RectMathNodeMode::Inflate => {
                 let min = Ident::new(ctx.ident_generator.next_output());
                 let max = Ident::new(ctx.ident_generator.next_output());
-                [
-                    quote_statement! { let #min = #a.min - #b; }.to_string(),
-                    quote_statement! { let #max = #a.max + #b; }.to_string(),
-                    quote_statement! { var #output = render::math::Rect(#min, #max); }.to_string(),
-                    quote_statement! {
-                        if any(#min > #max) {
-                            #output = render::math::Rect(vec2f(1.0), vec2f(-1.0));
-                        }
+                wgsl_stmts! {
+                    let #min = #a.min - #b;
+                    let #max = #a.max + #b;
+                    var #output = render::math::Rect(#min, #max);
+                    if any(#min > #max) {
+                        #output = render::math::Rect(vec2f(1.0), vec2f(-1.0));
                     }
-                    .to_string(),
-                ]
-                .join("\n")
+                }
             }
             RectMathNodeMode::Shrink => {
                 let min = Ident::new(ctx.ident_generator.next_output());
                 let max = Ident::new(ctx.ident_generator.next_output());
-                [
-                    quote_statement! { let #min = #a.min + #b; }.to_string(),
-                    quote_statement! { let #max = #a.max - #b; }.to_string(),
-                    quote_statement! { var #output = render::math::Rect(#min, #max); }.to_string(),
-                    quote_statement! {
-                        if any(#min > #max) {
-                            #output = render::math::Rect(vec2f(1.0), vec2f(-1.0));
-                        }
+                wgsl_stmts! {
+                    let #min = #a.min + #b;
+                    let #max = #a.max - #b;
+                    var #output = render::math::Rect(#min, #max);
+                    if any(#min > #max) {
+                        #output = render::math::Rect(vec2f(1.0), vec2f(-1.0));
                     }
-                    .to_string(),
-                ]
-                .join("\n")
+                }
             }
         };
 
-        Ok(format!("{code}\n"))
+        Ok(code)
     }
 }
 
@@ -1100,16 +1087,13 @@ impl StatelessCommonGraphNode for ClampNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let input_value = ctx.get_input(0)?;
         let input_min = ctx.get_input(1)?;
         let input_max = ctx.get_input(2)?;
         let output = ctx.get_output(0)?;
 
-        Ok(format!(
-            "{}\n",
-            quote_statement! { let #output = clamp(#input_value, #input_min, #input_max); }
-        ))
+        Ok(quote_statement! { let #output = clamp(#input_value, #input_min, #input_max); }.into())
     }
 }
 
@@ -1142,15 +1126,12 @@ impl StatelessCommonGraphNode for StepNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let input_edge = ctx.get_input(0)?;
         let input_x = ctx.get_input(1)?;
         let output = ctx.get_output(0)?;
 
-        Ok(format!(
-            "{}\n",
-            quote_statement! { let #output = step(#input_edge, #input_x); }
-        ))
+        Ok(quote_statement! { let #output = step(#input_edge, #input_x); }.into())
     }
 }
 
@@ -1184,15 +1165,15 @@ impl StatelessCommonGraphNode for SmoothStepNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let input_edge0 = ctx.get_input(0)?;
         let input_edge1 = ctx.get_input(1)?;
         let input_x = ctx.get_input(2)?;
         let output = ctx.get_output(0)?;
 
-        Ok(format!(
-            "{}\n",
+        Ok(
             quote_statement! { let #output = smoothstep(#input_edge0, #input_edge1, #input_x); }
-        ))
+                .into(),
+        )
     }
 }

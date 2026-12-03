@@ -11,6 +11,7 @@ use encase::ShaderType;
 use glam::{IVec2, UVec2};
 use lapiz_runtime::global::{Global, Globals};
 use lapiz_utils::wrapper;
+use lapiz_wesl::codegen::StmtList;
 use log::error;
 use parse_display::Display;
 use serde::{Deserialize, Serialize};
@@ -31,7 +32,7 @@ use crate::{
 /// injected into the layer compositing compute shader.
 pub trait BlendFunction: Send + Sync + DynClone + 'static {
     fn id(&self) -> BlendFunctionId;
-    fn wgsl_function_call(&self, src_ident: &str, dst_ident: &str) -> String;
+    fn wgsl_function_call(&self, src_ident: &str, dst_ident: &str) -> StmtList;
 }
 dyn_clone::clone_trait_object!(BlendFunction);
 

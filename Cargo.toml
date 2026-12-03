@@ -47,6 +47,8 @@ members = [
     "crates/lapiz_undo",
     "crates/lapiz_utils",
     "crates/lapiz_utils_derive",
+    "crates/lapiz_wesl",
+    "crates/lapiz_wesl_macros",
     "crates/lapiz_widgets",
     "vendor/arboard",
     "vendor/iced_winit",
@@ -104,6 +106,8 @@ lapiz_transform_tool = { path = "crates/lapiz_transform_tool", version = "0.1.0"
 lapiz_undo = { path = "crates/lapiz_undo", version = "0.1.0" }
 lapiz_utils = { path = "crates/lapiz_utils", version = "0.1.0" }
 lapiz_utils_derive = { path = "crates/lapiz_utils_derive", version = "0.1.0" }
+lapiz_wesl = { path = "crates/lapiz_wesl", version = "0.1.0" }
+lapiz_wesl_macros = { path = "crates/lapiz_wesl_macros", version = "0.1.0" }
 lapiz_widgets = { path = "crates/lapiz_widgets", version = "0.1.0" }
 
 anyhow = "1"

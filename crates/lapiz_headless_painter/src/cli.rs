@@ -220,7 +220,7 @@ mod tests {
     use tempfile::tempdir;
     use uuid::Uuid;
 
-    use super::{BrushSpec, Cli, RgbaColor, parse_canvas_resources, parse_curve};
+    use crate::cli::{BrushSpec, Cli, RgbaColor, parse_canvas_resources, parse_curve};
 
     #[test]
     fn parses_rgba_hex_color() {

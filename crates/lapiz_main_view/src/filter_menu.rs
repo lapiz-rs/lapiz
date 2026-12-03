@@ -241,9 +241,12 @@ impl FilterTagGroup {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
+    use lapiz_assets::{asset::AssetId, tag::TagId};
     use uuid::Uuid;
 
-    use super::*;
+    use crate::filter_menu::{FilterMenuEntry, FilterMenuTree, FilterTagGroup};
 
     fn filter_entry(id: u128, name: &str) -> FilterMenuEntry {
         FilterMenuEntry {

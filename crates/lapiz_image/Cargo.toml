@@ -26,6 +26,7 @@ lapiz_lazuli.workspace = true
 lapiz_render.workspace = true
 lapiz_runtime.workspace = true
 lapiz_utils.workspace = true
+lapiz_wesl.workspace = true
 lapiz_widgets.workspace = true
 log.workspace = true
 moxcms.workspace = true
@@ -38,7 +39,9 @@ rust-embed.workspace = true
 schemars.workspace = true
 serde.workspace = true
 uuid.workspace = true
+wesl.workspace = true
 wesl-core.workspace = true
+wesl-quote.workspace = true
 wgpu.workspace = true
 
 [build-dependencies]

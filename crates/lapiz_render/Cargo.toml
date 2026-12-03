@@ -29,7 +29,6 @@ thiserror.workspace = true
 toml.workspace = true
 tracing.workspace = true
 variadics_please.workspace = true
-wesl.workspace = true
 wesl-core.workspace = true
 wgpu.workspace = true
 zip.workspace = true

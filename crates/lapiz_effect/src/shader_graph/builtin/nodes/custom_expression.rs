@@ -14,6 +14,7 @@ use iced_widget::scrollable::{Direction, Scrollbar};
 use indexmap::IndexMap;
 use lapiz_i18n::t;
 use lapiz_utils::wrapper;
+use lapiz_wesl::codegen::StmtList;
 use lapiz_widgets::{
     button, column, combo_box, container, fluent_builder::When as _, label, popover, row,
     scrollable, text_editor, text_input, text_input::default,
@@ -807,7 +808,7 @@ impl GraphNode for CustomExpressionNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         if state.inputs.len() != ctx.inputs.len() || state.outputs.len() != ctx.outputs.len() {
             return Err(anyhow!("Invalid slots").into());
         }
@@ -820,7 +821,7 @@ impl GraphNode for CustomExpressionNode {
             .collect::<Vec<_>>();
 
         let mut outputs = Vec::with_capacity(state.outputs.len());
-        let mut code = String::new();
+        let mut code = StmtList::new();
         for (index, variable) in state.outputs.values().enumerate() {
             let mut output = ctx.get_output(index)?;
             while names.contains(&output.to_string()) {
@@ -832,18 +833,15 @@ impl GraphNode for CustomExpressionNode {
                 .ty
                 .wgsl_variable_type_name()
                 .ok_or_else(|| GraphNodeCodeGenError::Custom(anyhow!("Invalid type")))?;
-            code.push_str(&quote_statement! { var #output: #ty; }.to_string());
-            code.push('\n');
+            code.push(quote_statement! { var #output: #ty; });
             outputs.push(output);
         }
 
-        code.push_str("{\n");
-
+        let mut block = StmtList::new();
         for (index, variable) in state.inputs.values().enumerate() {
             let name = variable.name.clone();
             let input = ctx.get_input(index)?;
-            code.push_str(&quote_statement! { let #name = #input; }.to_string());
-            code.push('\n');
+            block.push(quote_statement! { let #name = #input; });
         }
         for variable in state.outputs.values() {
             let name = variable.name.clone();
@@ -851,20 +849,18 @@ impl GraphNode for CustomExpressionNode {
                 .ty
                 .wgsl_variable_type_name()
                 .ok_or_else(|| GraphNodeCodeGenError::Custom(anyhow!("Invalid type")))?;
-            code.push_str(&quote_statement! { var #name: #ty; }.to_string());
-            code.push('\n');
+            block.push(quote_statement! { var #name: #ty; });
         }
-        code.push_str(&state.code);
-        if !state.code.is_empty() && !state.code.ends_with('\n') {
-            code.push('\n');
-        }
+        block.extend(
+            StmtList::parse_statements(&state.code)
+                .map_err(|err| GraphNodeCodeGenError::Custom(err.into()))?,
+        );
         for ((_, variable), output) in state.outputs.iter().zip(outputs) {
             let name = Ident::new(variable.name.clone());
-            code.push_str(&quote_statement! { #output = #name; }.to_string());
-            code.push('\n');
+            block.push(quote_statement! { #output = #name; });
         }
 
-        code.push_str("}\n");
+        code.push(block.into_compound());
         Ok(code)
     }
 }

@@ -6,12 +6,10 @@ import render::math::{bezier_eval, bezier_tangent_eval, mix_angle};
 @group(0) @binding(2) var<storage, read_write> output_samples: OutputSamples;
 @group(0) @binding(3) var<storage, read_write> initial_pen_input: ComputedPenInput;
 
-//CODEGENFLAG_INJECTED_RESOURCES
-
 const BEZIER_SAMPLES: u32 = 32u;
 
 fn compute_required_spacing(brush_sample: ComputedPenInput) -> f32 {
-    //CODEGENFLAG_COMPUTED_GRAPH_REQUIRED_SPACING
+    __codegen_required_spacing();
 }
 
 fn bezier_t_for_arc_length(table: ptr<function, array<f32, BEZIER_SAMPLES + 1u>>, arc_goal: f32) -> f32 {

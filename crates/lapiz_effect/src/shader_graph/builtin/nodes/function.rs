@@ -8,6 +8,7 @@ use lapiz_assets::{
     asset::{AssetHandle, AssetId},
     store::AssetRegistry,
 };
+use lapiz_wesl::codegen::StmtList;
 use lapiz_widgets::combo_box;
 use serde::{Deserialize, Serialize};
 
@@ -243,7 +244,7 @@ impl GraphNode for GraphFunctionNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let Some(graph) = state.cached_graph.as_ref() else {
             return Ok(Default::default());
         };

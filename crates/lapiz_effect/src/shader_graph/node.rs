@@ -17,6 +17,7 @@ use iced_core::{Length, Point};
 pub use lapiz_effect_derive::stateless;
 use lapiz_i18n::t;
 use lapiz_utils::{cloneable_any::ClonableAnySync, wrapper};
+use lapiz_wesl::codegen::{DeclList, StmtList};
 use lapiz_widgets::{column, flex::Flex};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -200,7 +201,7 @@ pub trait GraphNode: Send + Sync + 'static + DynClone {
         &self,
         state: &Self::State,
         ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError>;
+    ) -> Result<StmtList, GraphNodeCodeGenError>;
     fn serialize_state(&self, state: &Self::State) -> Result<toml::Value> {
         state.to_toml()
     }
@@ -295,7 +296,7 @@ pub trait ErasedGraphNode: Send + Sync + 'static + DynClone + Downcast {
         &self,
         state: &(dyn Any + Send + Sync),
         ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError>;
+    ) -> Result<StmtList, GraphNodeCodeGenError>;
     fn serialize_state(&self, state: &(dyn Any + Send + Sync)) -> Result<toml::Value>;
     fn deserialize_state(
         &self,
@@ -422,7 +423,7 @@ impl<T: GraphNode> ErasedGraphNode for T {
         &self,
         state: &(dyn Any + Send + Sync),
         ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         self.generate_code(
             state
                 .downcast_ref::<T::State>()
@@ -548,7 +549,7 @@ impl StatefulGraphNode {
     pub fn generate_code(
         &self,
         ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         self.data.generate_code(self.state.as_ref(), ctx)
     }
 
@@ -653,7 +654,7 @@ pub trait StatelessCommonGraphNode: Send + Sync + 'static + DynClone {
     fn generate_code(
         &self,
         ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError>;
+    ) -> Result<StmtList, GraphNodeCodeGenError>;
     fn as_pass_input(&self) -> Option<GraphNodeInputDef> {
         None
     }
@@ -696,7 +697,7 @@ impl GraphNodeData {
 /// [`key`](Self::key) so shared helper definitions are emitted only once per shader module.
 pub trait ExtraShaderBody: Send + Sync + 'static {
     fn key(&self) -> String;
-    fn inject_body(&self, shader: &mut String);
+    fn inject_body(&self, decls: &mut DeclList);
 }
 
 /// Context passed to [`GraphNode::default_state`] when initializing a new node's state.

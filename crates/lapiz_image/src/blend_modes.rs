@@ -1,7 +1,14 @@
 use std::sync::LazyLock;
 
+use lapiz_wesl::codegen::StmtList;
 use parse_display::Display;
 use serde::{Deserialize, Serialize};
+#[allow(
+    clippy::wildcard_imports,
+    reason = "wesl quote macros resolve syntax types from this prelude"
+)]
+use wesl::syntax::*;
+use wesl_quote::quote_statement;
 
 use crate::composite::{BlendFunction, BlendFunctionId};
 
@@ -182,12 +189,13 @@ impl BlendFunction for BlendMode {
     }
 
     /// Notice, to make the function call valid, `lapiz_image` must be added as a dependency.
-    fn wgsl_function_call(&self, src_ident: &str, dst_ident: &str) -> String {
-        format!(
-            "return image::blend_modes::{}({}, {});",
-            self.shader_func(),
-            src_ident,
-            dst_ident
-        )
+    fn wgsl_function_call(&self, src_ident: &str, dst_ident: &str) -> StmtList {
+        let func = Ident::new(self.shader_func().to_string());
+        let src = Ident::new(src_ident.to_string());
+        let dst = Ident::new(dst_ident.to_string());
+        quote_statement! {
+            return image::blend_modes::#func(#src, #dst);
+        }
+        .into()
     }
 }

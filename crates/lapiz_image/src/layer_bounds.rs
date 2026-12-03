@@ -2,8 +2,8 @@ use glam::Vec4;
 use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
     bind_group_layout_entries::{DynamicBindGroupLayoutEntries, binding_types},
-    wesl_jit,
 };
+use lapiz_wesl::jit::JitCompiler;
 use wgpu::{
     BindGroupLayout, BindGroupLayoutDescriptor, Buffer, BufferDescriptor, BufferUsages,
     CommandEncoder, ComputePassDescriptor, ComputePipeline, ComputePipelineDescriptor, Device,
@@ -39,18 +39,12 @@ pub struct LayerBoundsPipeline {
 
 impl LayerBoundsPipeline {
     pub fn new(device: &Device, format: TexelType, with_selection: bool) -> Self {
-        let shader = wesl_jit::compile_wesl_with_config(
-            include_str!("layer_bounds.wesl").into(),
-            &[&image::PACKAGE],
-            |compiler| {
-                compiler.options.features.set(format.shader_def(), true);
-                compiler
-                    .options
-                    .features
-                    .set("WITH_SELECTION", with_selection);
-            },
-        )
-        .unwrap();
+        let shader = JitCompiler::new(include_str!("layer_bounds.wesl"))
+            .with_package(&image::PACKAGE)
+            .with_feature(format.shader_def(), true)
+            .with_feature("WITH_SELECTION", with_selection)
+            .compile()
+            .unwrap();
 
         let mut entries = DynamicBindGroupLayoutEntries::sequential(
             ShaderStages::COMPUTE,

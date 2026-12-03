@@ -3269,6 +3269,7 @@ dependencies = [
  "lapiz_runtime",
  "lapiz_undo",
  "lapiz_utils",
+ "lapiz_wesl",
  "lapiz_widgets",
  "log",
  "parking_lot",
@@ -3311,6 +3312,7 @@ dependencies = [
  "lapiz_render",
  "lapiz_runtime",
  "lapiz_utils",
+ "lapiz_wesl",
  "lapiz_widgets",
  "rust-embed",
  "tracing",
@@ -3380,6 +3382,7 @@ dependencies = [
  "lapiz_runtime",
  "lapiz_undo",
  "lapiz_utils",
+ "lapiz_wesl",
  "lapiz_widgets",
  "log",
  "moxcms 0.9.1",
@@ -3407,6 +3410,7 @@ dependencies = [
  "lapiz_render",
  "lapiz_runtime",
  "lapiz_utils",
+ "lapiz_wesl",
  "moxcms 0.9.1",
  "parse-display",
  "serde",
@@ -3434,12 +3438,12 @@ dependencies = [
  "lapiz_i18n",
  "lapiz_render",
  "lapiz_runtime",
+ "lapiz_wesl",
  "lapiz_widgets",
  "moxcms 0.9.1",
  "parse-display",
  "rust-embed",
  "serde",
- "wesl",
  "wgpu",
 ]
 
@@ -3519,6 +3523,7 @@ dependencies = [
  "lapiz_render",
  "lapiz_runtime",
  "lapiz_utils",
+ "lapiz_wesl",
  "lapiz_widgets",
  "log",
  "parking_lot",
@@ -3597,6 +3602,7 @@ dependencies = [
  "lapiz_runtime",
  "lapiz_undo",
  "lapiz_utils",
+ "lapiz_wesl",
  "lapiz_widgets",
  "log",
  "parking_lot",
@@ -3702,6 +3708,7 @@ dependencies = [
  "lapiz_render",
  "lapiz_runtime",
  "lapiz_utils",
+ "lapiz_wesl",
  "lapiz_widgets",
  "log",
  "moxcms 0.9.1",
@@ -3716,6 +3723,7 @@ dependencies = [
  "uuid",
  "wesl",
  "wesl-core",
+ "wesl-quote",
  "wgpu",
 ]
 
@@ -4088,6 +4096,7 @@ dependencies = [
  "lapiz_runtime",
  "lapiz_undo",
  "lapiz_utils",
+ "lapiz_wesl",
  "lapiz_widgets",
  "parse-display",
  "rust-embed",
@@ -4127,6 +4136,23 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.5",
+]
+
+[[package]]
+name = "lapiz_wesl"
+version = "0.1.0"
+dependencies = [
+ "lapiz_wesl_macros",
+ "wesl",
+ "wesl-quote",
+]
+
+[[package]]
+name = "lapiz_wesl_macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
 ]
 
 [[package]]
@@ -5272,9 +5298,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "piper"

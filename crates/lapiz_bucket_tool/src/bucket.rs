@@ -18,8 +18,8 @@ use lapiz_render::{
     render,
     uniform_buffer::{DynamicUniformBuffer, UniformBuffer},
     util::DevicePollExt as _,
-    wesl_jit,
 };
+use lapiz_wesl::{codegen::ModuleTemplate, jit::JitCompiler};
 use tracing::{error, info};
 use wesl_core::include_wesl;
 use wgpu::{
@@ -443,21 +443,16 @@ impl Bucket {
             ..Default::default()
         });
 
-        let shader = wesl_jit::compile_wesl_with_config_and_include(
-            include_str!("composite.wesl").replace(
-                "//CODEGEN_FLAG_BLEND_FUNCTION",
-                &blend_function.wgsl_function_call("src", "dst"),
-            ),
-            &[&image::PACKAGE, &render::PACKAGE],
-            |resolver| {
-                resolver.add_module(
-                    "package::types".parse().unwrap(),
-                    include_str!("../shaders/types.wesl").into(),
-                );
-            },
-            |_| {},
-        )
-        .unwrap();
+        let mut template = ModuleTemplate::parse(include_str!("composite.wesl")).unwrap();
+        template.replace_call_stmt(
+            "__codegen_blend",
+            &blend_function.wgsl_function_call("src", "dst"),
+        );
+        let shader = JitCompiler::new(template)
+            .with_packages([&image::PACKAGE, &render::PACKAGE])
+            .with_module("package::types", include_str!("../shaders/types.wesl"))
+            .compile()
+            .unwrap();
 
         let composite_shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("composite_shader"),

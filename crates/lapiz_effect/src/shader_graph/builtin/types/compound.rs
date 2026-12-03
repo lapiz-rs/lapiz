@@ -9,6 +9,7 @@ use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
     bind_group_layout_entries::DynamicBindGroupLayoutEntries,
 };
+use lapiz_wesl::codegen::DeclList;
 use serde::Deserialize as _;
 #[allow(
     clippy::wildcard_imports,
@@ -80,8 +81,8 @@ impl GraphValueType for ColorType {
         group: u32,
         binding: u32,
         bindings: DynamicBindGroupLayoutEntries,
-        shader: String,
-    ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+        shader: DeclList,
+    ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
         push_storage_layout(stage, "vec4f", name, group, binding, bindings, shader)
     }
 
@@ -201,8 +202,8 @@ impl GraphValueType for RectType {
         group: u32,
         binding: u32,
         bindings: DynamicBindGroupLayoutEntries,
-        shader: String,
-    ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+        shader: DeclList,
+    ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
         push_storage_layout(
             stage,
             "render::math::Rect",

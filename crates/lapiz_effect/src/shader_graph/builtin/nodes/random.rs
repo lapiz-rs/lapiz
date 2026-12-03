@@ -1,11 +1,11 @@
 use glam::{Vec2, Vec3, Vec3Swizzles as _};
 use lapiz_effect_derive::stateless;
+use lapiz_wesl::codegen::{StmtList, wgsl_stmts};
 #[allow(
     clippy::wildcard_imports,
     reason = "wesl quote macros resolve syntax types from this prelude"
 )]
 use wesl::syntax::*;
-use wesl_quote::quote_statement;
 
 use crate::{
     random_oklch_hue_chroma,
@@ -54,16 +54,15 @@ impl StatelessCommonGraphNode for RandomNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let input_seed = ctx.get_input(0)?;
         let output_scalar = ctx.get_output(0)?;
         let output_vec2 = ctx.get_output(1)?;
 
-        Ok(format!(
-            "{}\n{}\n",
-            quote_statement! { let #output_scalar = render::hash::hash11(#input_seed); },
-            quote_statement! { let #output_vec2 = render::hash::hash21(#input_seed); }
-        ))
+        Ok(wgsl_stmts! {
+            let #output_scalar = render::hash::hash11(#input_seed);
+            let #output_vec2 = render::hash::hash21(#input_seed);
+        })
     }
 }
 

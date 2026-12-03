@@ -8,7 +8,11 @@ use indexmap::IndexMap;
 use lapiz_image::{image, tile::DynamicLayerStorage};
 use lapiz_render::{
     bind_group_entries::DynamicBindGroupEntries,
-    bind_group_layout_entries::DynamicBindGroupLayoutEntries, render, wesl_jit,
+    bind_group_layout_entries::DynamicBindGroupLayoutEntries, render,
+};
+use lapiz_wesl::{
+    codegen::{DeclList, ModuleTemplate, StmtList, wgsl_stmts},
+    jit::JitCompiler,
 };
 use wesl::package::StaticPackage;
 #[allow(
@@ -427,7 +431,7 @@ impl EffectRenderPassStage {
         is_eval: bool,
         shader_deps: &[&StaticPackage],
     ) -> Result<Self> {
-        let mut declarations = String::new();
+        let mut declarations = DeclList::new();
 
         let input_entries = {
             let mut binding = 0;
@@ -514,8 +518,8 @@ impl EffectRenderPassStage {
             bindings
         };
 
-        let template =
-            include_str!("effect_template.wesl").replace("//CODEGEN_FLAG_BINDINGS", &declarations);
+        let mut template = ModuleTemplate::parse(include_str!("effect_template.wesl"))?;
+        template.add_declarations(declarations);
 
         let wgsl = compile_shader(
             compiled,
@@ -910,7 +914,7 @@ impl EffectRenderPass {
 fn compile_shader(
     compiled: &CompiledGraph,
     literal_bindings: &[(String, GraphShaderLiteral)],
-    template: String,
+    mut template: ModuleTemplate,
     pass_inputs_decl: &EffectPassInputsDecl,
     pass_outputs_decl: &EffectPassOutputsDecl,
     effect_inputs_decl: &EffectInputsDecl,
@@ -920,7 +924,7 @@ fn compile_shader(
     is_eval: bool,
     dependencies: &[&StaticPackage],
 ) -> Result<String> {
-    let mut resource_helpers = String::new();
+    let mut resource_helpers = DeclList::new();
     for (id, source) in pass_inputs_decl {
         let ty = match source {
             EffectPassInputSlotSource::PassOutput(id) => pass_output_types
@@ -934,7 +938,7 @@ fn compile_shader(
         if let Some(body) =
             ty.generate_extra_shader_body(GraphShaderStage::Input, &pass_input_ident(*id))
         {
-            resource_helpers.push_str(&body);
+            resource_helpers.extend(body);
         }
     }
     for (name, literal) in literal_bindings {
@@ -942,7 +946,7 @@ fn compile_shader(
             .ty()
             .generate_extra_shader_body(GraphShaderStage::Input, name)
         {
-            resource_helpers.push_str(&body);
+            resource_helpers.extend(body);
         }
     }
     let mut builtin_names = builtin_literals.keys().collect::<Vec<_>>();
@@ -951,7 +955,7 @@ fn compile_shader(
         if let Some(body) =
             builtin_literals[name].generate_extra_shader_body(GraphShaderStage::Input, name)
         {
-            resource_helpers.push_str(&body);
+            resource_helpers.extend(body);
         }
     }
     for (id, target) in pass_outputs_decl {
@@ -963,15 +967,9 @@ fn compile_shader(
             },
             &pass_output_ident(*id),
         ) {
-            resource_helpers.push_str(&body);
+            resource_helpers.extend(body);
         }
     }
-
-    let setup = dispatch_setup(dispatch)?;
-    let mut shader = template
-        .replace("//CODEGEN_FLAG_RESOURCE_HELPERS", &resource_helpers)
-        .replace("//CODEGEN_FLAG_COMPILED_GRAPH", &compiled.code)
-        .replace("//CODEGEN_FLAG_DISPATCH_SETUP", &setup);
 
     for body in compiled
         .extra_shader_bodies
@@ -979,84 +977,57 @@ fn compile_shader(
         .collect::<BTreeMap<_, _>>()
         .into_values()
     {
-        body.inject_body(&mut shader);
+        body.inject_body(&mut resource_helpers);
     }
 
-    let mut deps = vec![&image::PACKAGE, &render::PACKAGE];
-    deps.extend_from_slice(dependencies);
+    template.add_declarations(resource_helpers);
+    template.replace_call_stmt("__codegen_compiled_graph", &compiled.code);
+    template.replace_call_stmt("__codegen_dispatch_setup", &dispatch_setup(dispatch));
 
-    wesl_jit::compile_wesl_with_config(shader, &deps, |compiler| {
-        compiler.options.features.set("EVAL", is_eval);
-        match dispatch {
-            EffectPassDispatchStrategy::Once => {
-                compiler.options.features.set("DISPATCH_ONCE", true);
-            }
-            EffectPassDispatchStrategy::EveryBufferElement(_) => {
-                compiler
-                    .options
-                    .features
-                    .set("DISPATCH_EVERY_BUFFER_ELEMENT", true);
-            }
-            EffectPassDispatchStrategy::EveryOutputLayerPixel(_) => {
-                compiler
-                    .options
-                    .features
-                    .set("DISPATCH_EVERY_OUTPUT_LAYER_PIXEL", true);
-            }
-            EffectPassDispatchStrategy::EveryInputLayerPixel(_) => {
-                compiler
-                    .options
-                    .features
-                    .set("DISPATCH_EVERY_INPUT_LAYER_PIXEL", true);
-            }
-        }
-    })
-    .context("Effect WESL compilation failed")
+    let dispatch_feature = match dispatch {
+        EffectPassDispatchStrategy::Once => "DISPATCH_ONCE",
+        EffectPassDispatchStrategy::EveryBufferElement(_) => "DISPATCH_EVERY_BUFFER_ELEMENT",
+        EffectPassDispatchStrategy::EveryOutputLayerPixel(_) => "DISPATCH_EVERY_OUTPUT_LAYER_PIXEL",
+        EffectPassDispatchStrategy::EveryInputLayerPixel(_) => "DISPATCH_EVERY_INPUT_LAYER_PIXEL",
+    };
+
+    JitCompiler::new(template)
+        .with_packages([&image::PACKAGE, &render::PACKAGE])
+        .with_packages(dependencies.iter().copied())
+        .with_feature("EVAL", is_eval)
+        .with_feature(dispatch_feature, true)
+        .compile()
+        .context("Effect WESL compilation failed")
 }
 
-fn dispatch_setup(dispatch: EffectPassDispatchStrategy) -> Result<String> {
-    Ok(match dispatch {
+fn dispatch_setup(dispatch: EffectPassDispatchStrategy) -> StmtList {
+    match dispatch {
         EffectPassDispatchStrategy::Once => quote_statement! {
             let dispatch_index = 0u;
         }
-        .to_string(),
+        .into(),
         EffectPassDispatchStrategy::EveryBufferElement(id) => {
             let name = Ident::new(pass_input_ident(id));
-            format!(
-                "{}\n{}\n",
-                quote_statement! {
-                    if id.x >= arrayLength(&#name) { return; }
-                },
-                quote_statement! {
-                    let dispatch_index = id.x;
-                }
-            )
+            wgsl_stmts! {
+                if id.x >= arrayLength(&#name) { return; }
+                let dispatch_index = id.x;
+            }
         }
         EffectPassDispatchStrategy::EveryOutputLayerPixel(id) => {
             let name = pass_output_ident(id);
             let tile_info = Ident::new(layer_tile_info_ident(&name));
-            format!(
-                "{}\n{}\n",
-                quote_statement! {
-                    if id.z >= arrayLength(&#tile_info) { return; }
-                },
-                quote_statement! {
-                    let dispatch_index = #tile_info[id.z].origin + vec2i(id.xy);
-                }
-            )
+            wgsl_stmts! {
+                if id.z >= arrayLength(&#tile_info) { return; }
+                let dispatch_index = #tile_info[id.z].origin + vec2i(id.xy);
+            }
         }
         EffectPassDispatchStrategy::EveryInputLayerPixel(id) => {
             let name = pass_input_ident(id);
             let tile_info = Ident::new(layer_tile_info_ident(&name));
-            format!(
-                "{}\n{}\n",
-                quote_statement! {
-                    if id.z >= arrayLength(&#tile_info) { return; }
-                },
-                quote_statement! {
-                    let dispatch_index = #tile_info[id.z].origin + vec2i(id.xy);
-                }
-            )
+            wgsl_stmts! {
+                if id.z >= arrayLength(&#tile_info) { return; }
+                let dispatch_index = #tile_info[id.z].origin + vec2i(id.xy);
+            }
         }
-    })
+    }
 }

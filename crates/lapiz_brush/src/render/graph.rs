@@ -52,6 +52,7 @@ use lapiz_render::{
         DynamicBindGroupLayoutEntries, binding_types::storage_buffer_read_only_sized,
     },
 };
+use lapiz_wesl::codegen::{DeclList, StmtList, wgsl_decls, wgsl_stmts};
 use lapiz_widgets::combo_box;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -60,7 +61,7 @@ use uuid::Uuid;
     reason = "wesl quote macros resolve syntax types from this prelude"
 )]
 use wesl::syntax::*;
-use wesl_quote::quote_statement;
+use wesl_quote::{quote_declaration, quote_statement};
 use wgpu::{Buffer, Device, Queue, util::DeviceExt as _};
 
 use crate::render::ComputedPenInput;
@@ -116,14 +117,15 @@ impl GraphValueType for ComputedPenInputValueType {
         group: u32,
         binding: u32,
         bindings: DynamicBindGroupLayoutEntries,
-        mut shader: String,
-    ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+        mut shader: DeclList,
+    ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
         if stage != GraphShaderStage::Input {
             bail!("computed pen input can only be a shader input");
         }
-        shader.push_str(&format!(
-            "@group({group}) @binding({binding}) var<storage, read> {name}: brush::brush_types::ComputedPenInput;\n"
-        ));
+        let name = Ident::new(name.to_string());
+        shader.push(quote_declaration! {
+            @group(#group) @binding(#binding) var<storage, read> #name: brush::brush_types::ComputedPenInput;
+        });
         let bindings =
             bindings.extend_with_indices(((binding, storage_buffer_read_only_sized(false, None)),));
         Ok((binding + 1, bindings, shader))
@@ -211,7 +213,7 @@ impl GraphValueType for ComputedPenInputValueType {
 
 struct BrushNodeShaderBody {
     node: &'static str,
-    source: &'static str,
+    decls: DeclList,
 }
 
 impl ExtraShaderBody for BrushNodeShaderBody {
@@ -219,9 +221,8 @@ impl ExtraShaderBody for BrushNodeShaderBody {
         self.node.into()
     }
 
-    fn inject_body(&self, shader: &mut String) {
-        shader.push('\n');
-        shader.push_str(self.source);
+    fn inject_body(&self, decls: &mut DeclList) {
+        decls.extend(self.decls.clone());
     }
 }
 
@@ -250,11 +251,10 @@ impl StatelessCommonGraphNode for PenPositionNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = {BRUSH_SAMPLE_BUILTIN}.position;\n",
-            ctx.get_output(0)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let output = ctx.get_output(0)?;
+        let brush_sample = Ident::new(BRUSH_SAMPLE_BUILTIN.to_string());
+        Ok(quote_statement! { let #output = #brush_sample.position; }.into())
     }
 }
 
@@ -283,11 +283,10 @@ impl StatelessCommonGraphNode for PenPressureNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = {BRUSH_SAMPLE_BUILTIN}.pressure;\n",
-            ctx.get_output(0)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let output = ctx.get_output(0)?;
+        let brush_sample = Ident::new(BRUSH_SAMPLE_BUILTIN.to_string());
+        Ok(quote_statement! { let #output = #brush_sample.pressure; }.into())
     }
 }
 
@@ -316,11 +315,10 @@ impl StatelessCommonGraphNode for PenTiltNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = {BRUSH_SAMPLE_BUILTIN}.tilt;\n",
-            ctx.get_output(0)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let output = ctx.get_output(0)?;
+        let brush_sample = Ident::new(BRUSH_SAMPLE_BUILTIN.to_string());
+        Ok(quote_statement! { let #output = #brush_sample.tilt; }.into())
     }
 }
 
@@ -352,12 +350,14 @@ impl StatelessCommonGraphNode for PenAngleNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = {BRUSH_SAMPLE_BUILTIN}.angle.x;\nlet {} = {BRUSH_SAMPLE_BUILTIN}.angle.y;\n",
-            ctx.get_output(0)?,
-            ctx.get_output(1)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let altitude = ctx.get_output(0)?;
+        let azimuth = ctx.get_output(1)?;
+        let brush_sample = Ident::new(BRUSH_SAMPLE_BUILTIN.to_string());
+        Ok(wgsl_stmts! {
+            let #altitude = #brush_sample.angle.x;
+            let #azimuth = #brush_sample.angle.y;
+        })
     }
 }
 
@@ -389,12 +389,14 @@ impl StatelessCommonGraphNode for DrawDirectionNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = {BRUSH_SAMPLE_BUILTIN}.draw_direction_angle;\nlet {} = {BRUSH_SAMPLE_BUILTIN}.draw_direction_vec;\n",
-            ctx.get_output(0)?,
-            ctx.get_output(1)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let angle = ctx.get_output(0)?;
+        let direction = ctx.get_output(1)?;
+        let brush_sample = Ident::new(BRUSH_SAMPLE_BUILTIN.to_string());
+        Ok(wgsl_stmts! {
+            let #angle = #brush_sample.draw_direction_angle;
+            let #direction = #brush_sample.draw_direction_vec;
+        })
     }
 }
 
@@ -423,11 +425,10 @@ impl StatelessCommonGraphNode for DabIndexNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = i32({BRUSH_SAMPLE_BUILTIN}.dab_index);",
-            ctx.get_output(0)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let output = ctx.get_output(0)?;
+        let brush_sample = Ident::new(BRUSH_SAMPLE_BUILTIN.to_string());
+        Ok(quote_statement! { let #output = i32(#brush_sample.dab_index); }.into())
     }
 }
 
@@ -456,11 +457,10 @@ impl StatelessCommonGraphNode for StrokeDistanceNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = {BRUSH_SAMPLE_BUILTIN}.stroke_distance;",
-            ctx.get_output(0)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let output = ctx.get_output(0)?;
+        let brush_sample = Ident::new(BRUSH_SAMPLE_BUILTIN.to_string());
+        Ok(quote_statement! { let #output = #brush_sample.stroke_distance; }.into())
     }
 }
 
@@ -489,11 +489,9 @@ impl StatelessCommonGraphNode for InitialPenPositionNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = initial_pen_input.position;",
-            ctx.get_output(0)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let output = ctx.get_output(0)?;
+        Ok(quote_statement! { let #output = initial_pen_input.position; }.into())
     }
 }
 
@@ -522,11 +520,9 @@ impl StatelessCommonGraphNode for InitialPenPressureNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = initial_pen_input.pressure;\n",
-            ctx.get_output(0)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let output = ctx.get_output(0)?;
+        Ok(quote_statement! { let #output = initial_pen_input.pressure; }.into())
     }
 }
 
@@ -555,11 +551,9 @@ impl StatelessCommonGraphNode for InitialPenTiltNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = initial_pen_input.tilt;\n",
-            ctx.get_output(0)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let output = ctx.get_output(0)?;
+        Ok(quote_statement! { let #output = initial_pen_input.tilt; }.into())
     }
 }
 
@@ -591,12 +585,13 @@ impl StatelessCommonGraphNode for InitialPenAngleNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = initial_pen_input.angle.x;\nlet {} = initial_pen_input.angle.y;\n",
-            ctx.get_output(0)?,
-            ctx.get_output(1)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let altitude = ctx.get_output(0)?;
+        let azimuth = ctx.get_output(1)?;
+        Ok(wgsl_stmts! {
+            let #altitude = initial_pen_input.angle.x;
+            let #azimuth = initial_pen_input.angle.y;
+        })
     }
 }
 
@@ -628,12 +623,13 @@ impl StatelessCommonGraphNode for InitialDrawDirectionNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = initial_pen_input.draw_direction_angle;\nlet {} = initial_pen_input.draw_direction_vec;\n",
-            ctx.get_output(0)?,
-            ctx.get_output(1)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let angle = ctx.get_output(0)?;
+        let direction = ctx.get_output(1)?;
+        Ok(wgsl_stmts! {
+            let #angle = initial_pen_input.draw_direction_angle;
+            let #direction = initial_pen_input.draw_direction_vec;
+        })
     }
 }
 
@@ -665,12 +661,14 @@ impl StatelessCommonGraphNode for TimeNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = {BRUSH_SAMPLE_BUILTIN}.time.now;\nlet {} = {BRUSH_SAMPLE_BUILTIN}.time.stroke_begin;\n",
-            ctx.get_output(0)?,
-            ctx.get_output(1)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let now = ctx.get_output(0)?;
+        let stroke_begin = ctx.get_output(1)?;
+        let brush_sample = Ident::new(BRUSH_SAMPLE_BUILTIN.to_string());
+        Ok(wgsl_stmts! {
+            let #now = #brush_sample.time.now;
+            let #stroke_begin = #brush_sample.time.stroke_begin;
+        })
     }
 }
 
@@ -699,11 +697,9 @@ impl StatelessCommonGraphNode for PixelPositionNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = vec2f(dispatch_index);",
-            ctx.get_output(0)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let output = ctx.get_output(0)?;
+        Ok(quote_statement! { let #output = vec2f(dispatch_index); }.into())
     }
 }
 
@@ -716,7 +712,15 @@ impl StatelessCommonGraphNode for FilterWithinBoundsNode {
     fn extra_shader_body(&self, mut ctx: GraphNodeInjectShaderBodyContext<'_>) {
         ctx.inject_extra_body(BrushNodeShaderBody {
             node: StatelessCommonGraphNode::id(self),
-            source: include_str!("graph/filter_within_bounds.wesl"),
+            decls: wgsl_decls! {
+                fn filter_within_bounds(pixel: vec2i, color: vec4f, bounds: render::math::Rect) -> vec4f {
+                    let pixelf = vec2f(pixel);
+                    if any(pixelf < bounds.min) || any(pixelf >= bounds.max) {
+                        return vec4f(0.0);
+                    }
+                    return color;
+                }
+            },
         });
     }
 
@@ -757,20 +761,15 @@ impl StatelessCommonGraphNode for FilterWithinBoundsNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let color = ctx.get_input(0)?;
         let bounds = ctx.get_input(1)?;
         let output_color = ctx.get_output(0)?;
         let output_bounds = ctx.get_output(1)?;
-        Ok(format!(
-            "{}\n{}\n",
-            quote_statement! {
-                let #output_color = filter_within_bounds(dispatch_index, #color, #bounds);
-            },
-            quote_statement! {
-                let #output_bounds = #bounds;
-            },
-        ))
+        Ok(wgsl_stmts! {
+            let #output_color = filter_within_bounds(dispatch_index, #color, #bounds);
+            let #output_bounds = #bounds;
+        })
     }
 }
 
@@ -869,14 +868,12 @@ impl GraphNode for BlendColorNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let src = ctx.get_input(0)?;
         let dst = ctx.get_input(1)?;
         let output = ctx.get_output(0)?;
-        Ok(format!(
-            "let {output} = image::blend_modes::{}({src}, {dst});\n",
-            state.blend_mode.shader_func(),
-        ))
+        let blend = Ident::new(state.blend_mode.shader_func().to_string());
+        Ok(quote_statement! { let #output = image::blend_modes::#blend(#src, #dst); }.into())
     }
 }
 
@@ -972,23 +969,22 @@ impl GraphNode for BlendWithInputNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let color = ctx.get_input(0)?;
         let opacity = ctx.get_input(1)?;
         let in_selection = ctx.get_input(2)?;
         let output = ctx.get_output(0)?;
 
-        let color_with_opacity = ctx.ident_generator.next_output();
-        let selection_opacity = ctx.ident_generator.next_output();
+        let color_with_opacity = Ident::new(ctx.ident_generator.next_output());
+        let selection_opacity = Ident::new(ctx.ident_generator.next_output());
         let load_selection = Ident::new(layer_load_ident(SELECTION_BUILTIN));
-        Ok(format!(
-            "
-            let {selection_opacity} = select(1.0, {load_selection}(dispatch_index), {in_selection} && {HAS_SELECTION_BUILTIN} != 0u);
-            let {color_with_opacity} = vec4f({color}.rgb, {color}.a * {opacity} * {selection_opacity});
-            let {output} = image::blend_modes::{}({color_with_opacity}, main_accumulate_load(dispatch_index));
-            ",
-            state.blend_mode.shader_func(),
-        ))
+        let has_selection = Ident::new(HAS_SELECTION_BUILTIN.to_string());
+        let blend = Ident::new(state.blend_mode.shader_func().to_string());
+        Ok(wgsl_stmts! {
+            let #selection_opacity = select(1.0, #load_selection(dispatch_index), #in_selection && (#has_selection != 0u));
+            let #color_with_opacity = vec4f(#color.rgb, #color.a * #opacity * #selection_opacity);
+            let #output = image::blend_modes::#blend(#color_with_opacity, main_accumulate_load(dispatch_index));
+        })
     }
 }
 
@@ -1077,7 +1073,7 @@ impl GraphNode for BlendWithLayerNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let color = ctx.get_input(0)?;
         let opacity = ctx.get_input(1)?;
         let output = ctx.get_output(0)?;
@@ -1089,7 +1085,7 @@ impl GraphNode for BlendWithLayerNode {
                 #target_layer_load(dispatch_index),
             );
         }
-        .to_string())
+        .into())
     }
 }
 
@@ -1148,14 +1144,14 @@ impl StatelessCommonGraphNode for LayerPixelColorNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let output = ctx.get_output(0)?;
         let load = Ident::new(layer_load_ident(TARGET_LAYER_BUILTIN));
         let position = ctx.get_input(0)?;
         Ok(quote_statement! {
             let #output = #load(vec2i(#position));
         }
-        .to_string())
+        .into())
     }
 }
 
@@ -1192,12 +1188,10 @@ impl StatelessCommonGraphNode for CurrentPixelColorNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!(
-            "let {} = main_accumulate_load(vec2i({}));\n",
-            ctx.get_output(0)?,
-            ctx.get_input(0)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let output = ctx.get_output(0)?;
+        let position = ctx.get_input(0)?;
+        Ok(quote_statement! { let #output = main_accumulate_load(vec2i(#position)); }.into())
     }
 }
 
@@ -1226,15 +1220,16 @@ impl StatelessCommonGraphNode for StrokeBoundsNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let output = ctx.get_output(0)?;
-        Ok(format!(
-            "let {output}_tile_size = f32(image::image_tiling::TILE_SIZE);\n\
-             let {output} = render::math::Rect(\n\
-                 floor(vec2f(main_accumulate_bounds.xy) / {output}_tile_size) * {output}_tile_size,\n\
-                 ceil(vec2f(main_accumulate_bounds.zw) / {output}_tile_size) * {output}_tile_size,\n\
-             );"
-        ))
+        let tile_size = Ident::new(format!("{output}_tile_size"));
+        Ok(wgsl_stmts! {
+            let #tile_size = f32(image::image_tiling::TILE_SIZE);
+            let #output = render::math::Rect(
+                floor(vec2f(main_accumulate_bounds.xy) / #tile_size) * #tile_size,
+                ceil(vec2f(main_accumulate_bounds.zw) / #tile_size) * #tile_size,
+            );
+        })
     }
 }
 
@@ -1273,12 +1268,16 @@ impl StatelessCommonGraphNode for AccumulateBoundsNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let bounds = ctx.get_input(0)?;
         let output = ctx.get_output(0)?;
-        Ok(format!(
-            "let {output} = render::math::Rect(min(({bounds}).min, vec2f(main_accumulate_bounds.xy)), max(({bounds}).max, vec2f(main_accumulate_bounds.zw)));"
-        ))
+        Ok(quote_statement! {
+            let #output = render::math::Rect(
+                min((#bounds).min, vec2f(main_accumulate_bounds.xy)),
+                max((#bounds).max, vec2f(main_accumulate_bounds.zw)),
+            );
+        }
+        .into())
     }
 }
 
@@ -1291,7 +1290,23 @@ impl StatelessCommonGraphNode for EllipticalMaskNode {
     fn extra_shader_body(&self, mut ctx: GraphNodeInjectShaderBodyContext<'_>) {
         ctx.inject_extra_body(BrushNodeShaderBody {
             node: StatelessCommonGraphNode::id(self),
-            source: include_str!("graph/elliptical_mask.wesl"),
+            decls: wgsl_decls! {
+                struct BrushMask {
+                    bounds: render::math::Rect,
+                    value: f32,
+                }
+
+                fn elliptical_mask(pixel: vec2f, center: vec2f, radii: vec2f, rotation: f32) -> BrushMask {
+                    let relative = pixel - center;
+                    let rotated = render::math::rotate_mat2x2(rotation) * relative;
+                    let extent = vec2f(max(radii.x, radii.y));
+                    let distance = render::math::sdf_ellipse(rotated, vec2f(0.0), radii);
+                    return BrushMask(
+                        render::math::Rect(center - extent, center + extent),
+                        1.0 - smoothstep(0.0, 1.0, distance),
+                    );
+                }
+            },
         });
     }
 
@@ -1338,16 +1353,18 @@ impl StatelessCommonGraphNode for EllipticalMaskNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        let mask = ctx.ident_generator.next_output();
-        Ok(format!(
-            "let {mask} = elliptical_mask(vec2f(dispatch_index), {}, {}, {});\nlet {} = {mask}.value;\nlet {} = {mask}.bounds;\n",
-            ctx.get_input(0)?,
-            ctx.get_input(1)?,
-            ctx.get_input(2)?,
-            ctx.get_output(0)?,
-            ctx.get_output(1)?
-        ))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let mask = Ident::new(ctx.ident_generator.next_output());
+        let center = ctx.get_input(0)?;
+        let radii = ctx.get_input(1)?;
+        let rotation = ctx.get_input(2)?;
+        let output_value = ctx.get_output(0)?;
+        let output_bounds = ctx.get_output(1)?;
+        Ok(wgsl_stmts! {
+            let #mask = elliptical_mask(vec2f(dispatch_index), #center, #radii, #rotation);
+            let #output_value = #mask.value;
+            let #output_bounds = #mask.bounds;
+        })
     }
 }
 
@@ -1396,7 +1413,48 @@ impl GraphNode for PasteTextureNode {
     fn extra_shader_body(&self, _: &Self::State, mut ctx: GraphNodeInjectShaderBodyContext<'_>) {
         ctx.inject_extra_body(BrushNodeShaderBody {
             node: GraphNode::id(self),
-            source: include_str!("graph/paste_texture.wesl"),
+            decls: wgsl_decls! {
+                fn paste_texture_clamp(
+                    texture: texture_2d<u32>,
+                    pixel: vec2f,
+                    offset: vec2f,
+                    rotation: f32,
+                    scale: vec2f,
+                ) -> vec4f {
+                    if scale.x == 0.0 || scale.y == 0.0 {
+                        return vec4f(0.0);
+                    }
+                    let tex_size = vec2f(textureDimensions(texture));
+                    let inv = render::math::scale_rotate_transform_anchored_inv(scale, rotation, offset, tex_size * 0.5);
+                    let tex_px = (inv * vec3f(pixel, 1.0)).xy;
+                    if any(tex_px < vec2f(0.0)) || any(tex_px >= tex_size) {
+                        return vec4f(0.0);
+                    }
+                    return image::texture_unpack::unpack_rgba8_texel(textureLoad(texture, vec2i(floor(tex_px)), 0));
+                }
+
+                fn paste_texture_wrap(
+                    texture: texture_2d<u32>,
+                    pixel: vec2f,
+                    offset: vec2f,
+                    rotation: f32,
+                    scale: vec2f,
+                ) -> vec4f {
+                    if scale.x == 0.0 || scale.y == 0.0 {
+                        return vec4f(0.0);
+                    }
+                    let tex_dims = textureDimensions(texture);
+                    if tex_dims.x == 0u || tex_dims.y == 0u {
+                        return vec4f(0.0);
+                    }
+                    let tex_size_f = vec2f(tex_dims);
+                    let inv = render::math::scale_rotate_transform_anchored_inv(scale, rotation, offset, tex_size_f * 0.5);
+                    let tex_px = (inv * vec3f(pixel, 1.0)).xy;
+                    let tex_size = vec2i(tex_dims);
+                    let wrapped = ((vec2i(floor(tex_px)) % tex_size) + tex_size) % tex_size;
+                    return image::texture_unpack::unpack_rgba8_texel(textureLoad(texture, wrapped, 0));
+                }
+            },
         });
     }
 
@@ -1485,7 +1543,7 @@ impl GraphNode for PasteTextureNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let texture = ctx.get_input(0)?;
         let offset = ctx.get_input(1)?;
         let rotation = ctx.get_input(2)?;
@@ -1499,12 +1557,10 @@ impl GraphNode for PasteTextureNode {
             }
             .to_string(),
         );
-        Ok(format!(
-            "{}\n",
-            quote_statement! {
-                let #output = #fn_ident(#texture, vec2f(dispatch_index), #offset, #rotation, #scale);
-            }
-        ))
+        Ok(quote_statement! {
+            let #output = #fn_ident(#texture, vec2f(dispatch_index), #offset, #rotation, #scale);
+        }
+        .into())
     }
 }
 
@@ -1541,7 +1597,7 @@ impl StatelessCommonGraphNode for SelectionMaskNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let input = ctx.get_input(0)?;
         let output = ctx.get_output(0)?;
         let load = Ident::new(layer_load_ident(SELECTION_BUILTIN));
@@ -1549,7 +1605,7 @@ impl StatelessCommonGraphNode for SelectionMaskNode {
         Ok(quote_statement! {
             let #output = select(1.0, #load(vec2i(#input)), #has_selection != 0u);
         }
-        .to_string())
+        .into())
     }
 }
 
@@ -1578,8 +1634,9 @@ impl StatelessCommonGraphNode for ForegroundColorNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!("let {} = foreground_color;\n", ctx.get_output(0)?))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let output = ctx.get_output(0)?;
+        Ok(quote_statement! { let #output = foreground_color; }.into())
     }
 }
 
@@ -1608,8 +1665,9 @@ impl StatelessCommonGraphNode for BackgroundColorNode {
     fn generate_code(
         &self,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(format!("let {} = background_color;\n", ctx.get_output(0)?))
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        let output = ctx.get_output(0)?;
+        Ok(quote_statement! { let #output = background_color; }.into())
     }
 }
 
@@ -1696,7 +1754,7 @@ impl GraphNode for OutputSpacingNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let ty = &state
             .output_choice
             .as_ref()
@@ -1810,7 +1868,7 @@ impl GraphNode for OutputMainDabBufferNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let ty = &state
             .output_choice
             .as_ref()

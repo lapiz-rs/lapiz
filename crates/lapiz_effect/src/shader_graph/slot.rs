@@ -13,6 +13,7 @@ use lapiz_render::{
     bind_group_layout_entries::DynamicBindGroupLayoutEntries,
 };
 use lapiz_utils::wrapper;
+use lapiz_wesl::codegen::{DeclList, StmtList};
 use parse_display::Display;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -191,8 +192,8 @@ pub trait GraphValueType: Send + Sync + 'static + DynClone {
         group: u32,
         binding: u32,
         bindings: DynamicBindGroupLayoutEntries,
-        shader: String,
-    ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)>;
+        shader: DeclList,
+    ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)>;
     /// Add the binding of prepared value of this type to bind group.
     fn push_shader_binding<'a>(
         &self,
@@ -202,7 +203,11 @@ pub trait GraphValueType: Send + Sync + 'static + DynClone {
         bindings: DynamicBindGroupEntries<'a>,
     ) -> Result<(u32, DynamicBindGroupEntries<'a>)>;
     /// Inject extra shader body into built shader. Used in LayerType to generate helpers like xxx_load and xxx_store.
-    fn generate_extra_shader_body(&self, _stage: GraphShaderStage, _name: &str) -> Option<String> {
+    fn generate_extra_shader_body(
+        &self,
+        _stage: GraphShaderStage,
+        _name: &str,
+    ) -> Option<DeclList> {
         None
     }
 
@@ -243,13 +248,13 @@ pub trait GraphValueType: Send + Sync + 'static + DynClone {
         input_name: &str,
         base_index: usize,
         ctx: &mut GraphNodeCodeGenContext,
-    ) -> Result<String> {
+    ) -> Result<StmtList> {
         ctx.get_output(base_index)?;
         ctx.output_slot_idents.insert(
             ctx.outputs[base_index],
             Ident::new(input_name.to_string()).into(),
         );
-        Ok(String::new())
+        Ok(StmtList::new())
     }
     /// Reads the output slot to an target variable.
     fn read_output_slot_to_input_variable(
@@ -257,10 +262,10 @@ pub trait GraphValueType: Send + Sync + 'static + DynClone {
         output_name: &str,
         base_index: usize,
         ctx: &mut GraphNodeCodeGenContext,
-    ) -> Result<String> {
+    ) -> Result<StmtList> {
         let value = ctx.get_input(base_index)?;
         let output = Ident::new(output_name.to_string());
-        Ok(quote_statement! { @if(!EVAL) { #output = #value; } }.to_string())
+        Ok(quote_statement! { @if(!EVAL) { #output = #value; } }.into())
     }
 
     /// Returns whether the value requires evaluation before main pass in shader.
@@ -367,8 +372,8 @@ pub trait ErasedGraphValueType: Send + Sync + 'static + DynClone + Downcast {
         group: u32,
         binding: u32,
         bindings: DynamicBindGroupLayoutEntries,
-        shader: String,
-    ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)>;
+        shader: DeclList,
+    ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)>;
     fn push_shader_binding<'a>(
         &self,
         stage: GraphShaderStage,
@@ -376,7 +381,11 @@ pub trait ErasedGraphValueType: Send + Sync + 'static + DynClone + Downcast {
         binding: u32,
         bindings: DynamicBindGroupEntries<'a>,
     ) -> Result<(u32, DynamicBindGroupEntries<'a>)>;
-    fn generate_extra_shader_body(&self, _stage: GraphShaderStage, _name: &str) -> Option<String> {
+    fn generate_extra_shader_body(
+        &self,
+        _stage: GraphShaderStage,
+        _name: &str,
+    ) -> Option<DeclList> {
         None
     }
 
@@ -395,13 +404,13 @@ pub trait ErasedGraphValueType: Send + Sync + 'static + DynClone + Downcast {
         input_name: &str,
         base_index: usize,
         ctx: &mut GraphNodeCodeGenContext,
-    ) -> Result<String>;
+    ) -> Result<StmtList>;
     fn read_output_slot_to_input_variable(
         &self,
         output_name: &str,
         base_index: usize,
         ctx: &mut GraphNodeCodeGenContext,
-    ) -> Result<String>;
+    ) -> Result<StmtList>;
 
     // Eval means eval stage in effect
     fn requires_eval(&self) -> bool;
@@ -471,8 +480,8 @@ impl<T: GraphValueType> ErasedGraphValueType for T {
         group: u32,
         binding: u32,
         bindings: DynamicBindGroupLayoutEntries,
-        shader: String,
-    ) -> Result<(u32, DynamicBindGroupLayoutEntries, String)> {
+        shader: DeclList,
+    ) -> Result<(u32, DynamicBindGroupLayoutEntries, DeclList)> {
         GraphValueType::push_shader_layout(self, name, stage, group, binding, bindings, shader)
     }
 
@@ -526,7 +535,7 @@ impl<T: GraphValueType> ErasedGraphValueType for T {
         input_name: &str,
         base_index: usize,
         ctx: &mut GraphNodeCodeGenContext,
-    ) -> Result<String> {
+    ) -> Result<StmtList> {
         GraphValueType::transfer_input_variable_to_output_slot(self, input_name, base_index, ctx)
     }
 
@@ -535,7 +544,7 @@ impl<T: GraphValueType> ErasedGraphValueType for T {
         output_name: &str,
         base_index: usize,
         ctx: &mut GraphNodeCodeGenContext,
-    ) -> Result<String> {
+    ) -> Result<StmtList> {
         GraphValueType::read_output_slot_to_input_variable(self, output_name, base_index, ctx)
     }
 
@@ -559,7 +568,7 @@ impl<T: GraphValueType> ErasedGraphValueType for T {
         )
     }
 
-    fn generate_extra_shader_body(&self, stage: GraphShaderStage, name: &str) -> Option<String> {
+    fn generate_extra_shader_body(&self, stage: GraphShaderStage, name: &str) -> Option<DeclList> {
         GraphValueType::generate_extra_shader_body(self, stage, name)
     }
 

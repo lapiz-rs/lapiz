@@ -13,6 +13,7 @@ use indexmap::IndexMap;
 use lapiz_effect_derive::stateless;
 use lapiz_i18n::t;
 use lapiz_utils::wrapper;
+use lapiz_wesl::codegen::StmtList;
 use lapiz_widgets::{
     button, column, combo_box, container, flex::Flex, fluent_builder::When as _, label, popover,
     row, text_input, text_input::default,
@@ -26,7 +27,7 @@ use uuid::Uuid;
     reason = "wesl quote macros resolve syntax types from this prelude"
 )]
 use wesl::syntax::*;
-use wesl_quote::quote_statement;
+use wesl_quote::{quote_expression, quote_statement};
 
 use crate::{
     random_oklch_hue_chroma,
@@ -78,8 +79,8 @@ impl StatelessCommonGraphNode for RepeatIterationNode {
     fn generate_code(
         &self,
         _: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(String::new())
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        Ok(StmtList::new())
     }
 }
 
@@ -433,8 +434,8 @@ impl GraphNode for RepeatInputNode {
         &self,
         _: &Self::State,
         _: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(String::new())
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        Ok(StmtList::new())
     }
 }
 
@@ -538,8 +539,8 @@ impl GraphNode for RepeatOutputNode {
         &self,
         _: &Self::State,
         _: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
-        Ok(String::new())
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
+        Ok(StmtList::new())
     }
 }
 
@@ -853,7 +854,7 @@ impl GraphNode for RepeatNode {
         &self,
         state: &Self::State,
         mut ctx: GraphNodeCodeGenContext<'_>,
-    ) -> Result<String, GraphNodeCodeGenError> {
+    ) -> Result<StmtList, GraphNodeCodeGenError> {
         let locals = state.locals.lock().clone();
         if locals.len() + 1 != ctx.inputs.len() || locals.len() != ctx.outputs.len() {
             return Err(anyhow!("Repeat parent slot invariant is invalid").into());
@@ -864,7 +865,7 @@ impl GraphNode for RepeatNode {
         let signature = body.signature();
 
         let mut current = HashMap::with_capacity(locals.len());
-        let mut code = String::new();
+        let mut code = StmtList::new();
         for (index, local) in locals.values().enumerate() {
             if local.ty.wgsl_variable_type_name().is_none() {
                 return Err(anyhow!(
@@ -877,8 +878,7 @@ impl GraphNode for RepeatNode {
 
             let value = Ident::new(ctx.ident_generator.next_output());
             let input = ctx.get_input(index + 1)?;
-            code.push_str(&quote_statement! { var #value = #input; }.to_string());
-            code.push('\n');
+            code.push(quote_statement! { var #value = #input; });
             current.insert(local.id, value);
         }
 
@@ -938,9 +938,6 @@ impl GraphNode for RepeatNode {
             }
         }
 
-        code.push_str(&format!(
-            "for (var {iteration} = 0i; {iteration} < {iterations}; {iteration}++) {{\n"
-        ));
         let compiled_body = body
             .compile(
                 body_inputs,
@@ -951,7 +948,7 @@ impl GraphNode for RepeatNode {
             )
             .map_err(|error| GraphNodeCodeGenError::Custom(error.into()))?;
         ctx.literal_bindings.extend(compiled_body.literal_bindings);
-        code.push_str(&compiled_body.code);
+        let mut loop_body = compiled_body.code;
 
         let body_outputs = signature
             .outputs
@@ -966,11 +963,22 @@ impl GraphNode for RepeatNode {
                 .ok_or_else(|| anyhow!("Repeat body output value of {} is missing", local.name))?
                 .clone();
             let value = current[&local.id].clone();
-            code.push_str(&quote_statement! { #value = #next; }.to_string());
-            code.push('\n');
+            loop_body.push(quote_statement! { #value = #next; });
         }
 
-        code.push_str("}\n");
+        let init = quote_statement! { var #iteration = 0i; };
+        let cond = quote_expression! { #iteration < #iterations };
+        let update = quote_statement! { #iteration++; };
+        code.push(ForStatement {
+            attributes: Vec::new(),
+            initializer: Some(init.into()),
+            condition: Some(cond.into()),
+            update: Some(update.into()),
+            body: CompoundStatement {
+                attributes: Vec::new(),
+                statements: loop_body.0,
+            },
+        });
 
         for (slot_id, local) in ctx.outputs.iter().zip(locals.values()) {
             ctx.output_slot_idents

@@ -202,7 +202,10 @@ impl ActionFunctionRegistry {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use lapiz_assets::asset::UntypedAssetId;
+    use uuid::Uuid;
+
+    use crate::ActionId;
 
     #[test]
     fn filter_preset_action_id_round_trips() {
