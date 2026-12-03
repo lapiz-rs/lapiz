@@ -3,6 +3,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,12 +14,16 @@ concurrency:
 
 jobs:
   validate:
+    if: ${{ github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
-      - uses: taiki-e/install-action@v2
+      # taiki-e/install-action v2
+      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f
         with:
           tool: just
 
@@ -27,79 +32,86 @@ jobs:
       - run: just verify-release-tag "$GITHUB_REF_NAME"
 
   build:
+    name: Build (${{ matrix.name }})
     needs: validate
+    if: ${{ always() && !cancelled() && (needs.validate.result == 'success' || needs.validate.result == 'skipped') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: always
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - name: linux
+            os: ubuntu-latest
+            platform: desktop
+            arch: ""
+          - name: windows
+            os: windows-latest
+            platform: desktop
+            arch: ""
+          - name: macos
+            os: macos-latest
+            platform: desktop
+            arch: ""
+          - name: android-aarch64
+            os: ubuntu-latest
+            platform: android
+            arch: aarch64
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          node-version-file: .node-version
+          persist-credentials: false
 
-      - uses: taiki-e/install-action@v2
+      # taiki-e/install-action v2
+      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f
         with:
           tool: just
 
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Install Android CLI
+        if: matrix.platform == 'android'
+        shell: bash
+        run: |
+          bin="$RUNNER_TEMP/android-cli"
+          mkdir -p "$bin"
+          curl -fsSL -o "$bin/android" \
+            https://dl.google.com/android/cli/latest/linux_x86_64/android
+          chmod +x "$bin/android"
+          echo "$bin" >> "$GITHUB_PATH"
+
       - run: just setup-rust
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: workspace-deps
+          shared-key: package-${{ matrix.platform }}
           save-if: false
 
-      - run: just setup-ci
+      - run: just setup-for-package
 
-      - run: just check
+      - run: just setup-android
+        if: matrix.platform == 'android'
 
-      - run: just test
+      - name: Package binaries and debug symbols
+        run: just package "${{ matrix.platform }}" release "${{ matrix.arch }}"
 
-      - run: just package desktop release
-
-      - uses: actions/upload-artifact@v7
+      # actions/upload-artifact v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: release-${{ runner.os }}-${{ runner.arch }}
-          retention-days: 1
+          name: release-${{ matrix.name }}
+          retention-days: 30
           if-no-files-found: error
           path: |
             target/package/*.zip
             target/package/*.tar.gz
+            target/package/*.apk
             target/package/*.sha256
             target/package/*.debug
             target/package/*.pdb
-
-  publish:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          path: dist
-          merge-multiple: true
-      - name: Create or update draft release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          mapfile -d '' files < <(find dist -type f -print0)
-          if [ "${#files[@]}" -eq 0 ]; then
-            echo "No release files found" >&2
-            exit 1
-          fi
-          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" \
-              --verify-tag \
-              --draft \
-              --generate-notes \
-              --title "$GITHUB_REF_NAME"
-          fi
-          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+            target/package/*.so
