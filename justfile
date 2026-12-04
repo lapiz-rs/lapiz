@@ -96,8 +96,8 @@ setup-linux-dependencies:
         echo "setup-linux-dependencies: skipped on {{ os-name }}"
         exit 0
     fi
-    sudo apt-get update
-    sudo apt-get install -y --no-install-recommends \
+    sudo apt-get -o Acquire::Retries=5 update
+    sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
         binutils clang pkg-config libx11-dev libxkbcommon-dev libxkbcommon-x11-dev \
         libwayland-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev \
         libxcb-xfixes0-dev libfontconfig1-dev libudev-dev libdbus-1-dev \
@@ -125,7 +125,7 @@ setup-ci-vulkan: setup-linux-dependencies
         exit 0
     fi
     # GitHub-hosted Linux runners need a software Vulkan implementation for WGSL tests.
-    sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
+    sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
 
 # Set up prerequisites for code formatting
 setup-for-fmt: setup-format
