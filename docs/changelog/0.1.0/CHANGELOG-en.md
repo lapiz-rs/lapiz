@@ -1,5 +1,7 @@
 # 0.1.0
 
+[简体中文](CHANGELOG-zh-CN.md)
+
 Our very first release!
 
 ## Overview

@@ -1,0 +1,1 @@
+# Paths allowed to exceed the CI blob size limit (one repository-relative path per line).

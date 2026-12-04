@@ -1,0 +1,27 @@
+name: Setup Linux Dependencies
+description: Install prebuilt wild linker and required Linux system dependencies.
+
+inputs:
+  vulkan:
+    description: Install software Vulkan drivers for WGSL tests.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # taiki-e/install-action v2
+    - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f
+      if: runner.os == 'Linux'
+      with:
+        tool: wild@0.10.0
+
+    - name: Install Linux dependencies
+      if: runner.os == 'Linux'
+      shell: bash
+      run: just setup-linux
+
+    - name: Install software Vulkan drivers
+      if: runner.os == 'Linux' && inputs.vulkan == 'true'
+      shell: bash
+      run: just setup-ci-vulkan

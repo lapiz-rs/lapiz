@@ -1,0 +1,60 @@
+name: Setup Android CLI
+description: Install Java 25, pinned Android CLI, SDK/NDK cache, and optional Gradle cache.
+
+inputs:
+  cache:
+    description: Restore and save Android SDK/NDK/cargo-ndk cache.
+    required: false
+    default: "true"
+  gradle:
+    description: Configure Gradle caching via gradle/actions/setup-gradle.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+      with:
+        distribution: temurin
+        java-version: "25"
+
+    - name: Configure isolated Android SDK path
+      shell: bash
+      run: |
+        sdk_dir="$HOME/android-sdk"
+        mkdir -p "$sdk_dir"
+        {
+          echo "ANDROID_HOME=$sdk_dir"
+          echo "ANDROID_SDK_ROOT=$sdk_dir"
+        } >> "$GITHUB_ENV"
+
+    - name: Cache Android SDK, NDK, and cargo-ndk
+      if: inputs.cache == 'true'
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        path: |
+          ~/android-sdk
+          ~/.cargo/bin/cargo-ndk
+        key: android-sdk-${{ runner.os }}-${{ hashFiles('android/toolchain.properties') }}
+
+    - name: Install Android CLI
+      shell: bash
+      run: |
+        set -euo pipefail
+        version="1.1.16919734"
+        sha256="2aabb936c5e67d580ba164a9ee6c01e5142db55e2cd567b5c57a25d92b1b84cf"
+        bin="$RUNNER_TEMP/android-cli"
+        mkdir -p "$bin"
+        curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
+          -o "$bin/android" \
+          "https://dl.google.com/android/cli/${version}/linux_x86_64/android"
+        echo "${sha256}  $bin/android" | sha256sum --check
+        chmod +x "$bin/android"
+        echo "$bin" >> "$GITHUB_PATH"
+
+    - name: Setup Gradle cache
+      if: inputs.cache == 'true' && inputs.gradle == 'true'
+      uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+      with:
+        cache-read-only: ${{ github.ref != 'refs/heads/main' }}

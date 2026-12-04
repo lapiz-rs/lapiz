@@ -2,20 +2,237 @@ name: Build
 
 on:
   push:
+    branches: [main]
   pull_request:
+  merge_group:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Run cross-platform dev packaging
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  CARGO_TERM_COLOR: always
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}${{ github.ref_name == 'main' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.ref_name != 'main' }}
 
 jobs:
-  test-unit:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      rust: ${{ steps.detect.outputs.rust }}
+      wgsl: ${{ steps.detect.outputs.wgsl }}
+      package: ${{ steps.detect.outputs.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect changed paths
+        id: detect
+        shell: bash
+        env:
+          HAS_PACKAGE_LABEL: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'R-CIPackage') }}
+          DISPATCH_PACKAGE: ${{ inputs.package }}
+        run: |
+          set -euo pipefail
+
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "wgsl=true" >> "$GITHUB_OUTPUT"
+            echo "package=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "${{ github.event_name }}" == "merge_group" ]]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "wgsl=true" >> "$GITHUB_OUTPUT"
+            echo "package=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "wgsl=true" >> "$GITHUB_OUTPUT"
+            echo "package=${DISPATCH_PACKAGE:-true}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          base='${{ github.event.pull_request.base.sha }}'
+          head='${{ github.event.pull_request.head.sha }}'
+          mapfile -t files < <(git diff --name-only --no-renames "$base" "$head")
+
+          rust=false
+          wgsl=false
+          for f in "${files[@]}"; do
+            case "$f" in
+              *.md|docs/*|.github/ISSUE_TEMPLATE/*|LICENSE*|LICENSES/*)
+                ;;
+              *)
+                rust=true
+                ;;
+            esac
+
+            case "$f" in
+              *.wgsl|*.wesl|wesl.toml|*/wesl.toml|.node-version|justfile|.github/*)
+                wgsl=true
+                ;;
+            esac
+          done
+
+          package=false
+          if [[ "${HAS_PACKAGE_LABEL}" == "true" ]]; then
+            package=true
+          fi
+
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "wgsl=$wgsl" >> "$GITHUB_OUTPUT"
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+
+  check-static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-base
+
+      - run: just setup-format
+
+      - uses: tombi-toml/setup-tombi@7417bd6e820cf0d4f89d77b48d13ba5d060435bf # v1.11.3
+
+      - run: just check-fmt
+
+      # taiki-e/install-action v2
+      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f
+        with:
+          tool: cargo-deny@0.20.2
+
+      - run: just setup-deny
+
+      - run: just check-deny
+
+      - run: just setup-reuse
+
+      - run: just check-reuse
+
+      - name: Check changed blob sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            base='${{ github.event.pull_request.base.sha }}'
+            head='${{ github.event.pull_request.head.sha }}'
+          elif [[ "${{ github.event_name }}" == "merge_group" ]]; then
+            base='${{ github.event.merge_group.base_sha }}'
+            head='${{ github.event.merge_group.head_sha }}'
+          else
+            base='${{ github.event.before }}'
+            head='${{ github.sha }}'
+          fi
+          python3 .github/scripts/check_blob_size.py \
+            --base "$base" \
+            --head "$head" \
+            --max-bytes 512000 \
+            --allowlist .github/blob-size-allowlist.txt
+
+      - name: Test CI and build scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
+
+  check-xtask:
+    name: Custom lints (xtask)
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-base
+
+      # taiki-e/install-action v2
+      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f
+        with:
+          tool: wild@0.10.0
+
+      - run: just setup-rust
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: xtask
+          save-if: >-
+            ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
+            }}
+          cache-on-failure: >-
+            ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
+            }}
+
+      - run: cargo test --locked -p xtask
+
+      - run: just check-import-alias
+
+      - run: just check-let-type-annotation
+
+      - run: just check-relative-import
+
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
+
+  test-wgsl:
+    needs: changes
+    if: ${{ needs.changes.outputs.wgsl == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+
+      - uses: ./.github/actions/setup-base
+
+      - name: Cache npm packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.npm
+          key: npm-wgsl-${{ runner.os }}-${{ hashFiles('justfile', '.node-version') }}
+
+      - run: just setup-ci-vulkan
+
+      - run: just test-wgsl
+
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
+
+  test-rust:
+    name: test-rust (${{ matrix.os }})
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -23,15 +240,20 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          tool: just
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-base
+
+      # taiki-e/install-action v2
+      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f
+        with:
+          tool: cargo-nextest
 
       - run: just setup-rust
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: test
           save-if: >-
@@ -41,76 +263,32 @@ jobs:
             ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
             }}
 
-      - run: just setup-linux
-
-      - run: just setup-ci-vulkan
-        if: runner.os == 'Linux'
-
-      - run: just test-unit
-
-  test-doc:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
+      - uses: ./.github/actions/setup-linux-deps
         with:
-          tool: just
+          vulkan: "true"
 
-      - run: just setup-rust
+      - run: just test-nextest
 
-      - uses: Swatinem/rust-cache@v2
+      # actions/upload-artifact v7
+      - name: Upload nextest JUnit report
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          shared-key: test-doc
-          save-if: >-
-            ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
-            }}
-
-      - run: just setup-linux
+          name: nextest-junit-${{ matrix.os }}
+          retention-days: 1
+          if-no-files-found: warn
+          path: target/nextest/ci/junit.xml
 
       - run: just test-doc
 
-  test-wgsl:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: just
-
-      - run: just setup-ci-vulkan
-
-      - run: just test-wgsl
-
-  check-fmt:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: just
-
-      - run: just setup-format
-
-      - uses: tombi-toml/setup-tombi@v1.11.3
-
-      - run: just check-fmt
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
 
   check-clippy:
     name: check-clippy (${{ matrix.platform }}, ${{ matrix.os }})
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -130,29 +308,18 @@ jobs:
             platform: android
             arch: aarch64
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          tool: just
+          persist-credentials: false
 
-      - uses: actions/setup-java@v6
-        if: matrix.platform == 'android'
-        with:
-          distribution: temurin
-          java-version: "25"
+      - uses: ./.github/actions/setup-base
 
-      - name: Install Android CLI
+      - uses: ./.github/actions/setup-android
         if: matrix.platform == 'android'
-        shell: bash
-        run: >-
-          curl -fsSL
-          https://dl.google.com/android/cli/latest/linux_x86_64/install.sh |
-          bash
 
       - run: just setup-rust
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: clippy-${{ matrix.platform }}
           save-if: >-
@@ -162,92 +329,21 @@ jobs:
             ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
             }}
 
-      - run: just setup-linux
+      - uses: ./.github/actions/setup-linux-deps
 
       - run: just setup-android
         if: matrix.platform == 'android'
 
       - run: just check-clippy "${{ matrix.platform }}" "${{ matrix.arch }}"
 
-  check-import-alias:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: just
-
-      - run: just setup-rust
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: test
-          save-if: false
-
-      - run: just setup-linux
-
-      - run: just check-import-alias
-
-  check-let-type-annotation:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: just
-
-      - run: just setup-rust
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: test
-          save-if: false
-
-      - run: just setup-linux
-
-      - run: just check-let-type-annotation
-
-  check-deny:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: just
-
-      - run: just setup-rust
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: test
-          save-if: false
-
-      - run: just setup-deny
-
-      - run: just check-deny
-
-  check-reuse:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: just
-
-      - run: just setup-reuse
-
-      - run: just check-reuse
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
 
   package:
     name: package (${{ matrix.platform }}, ${{ matrix.os }})
+    needs: changes
+    if: ${{ needs.changes.outputs.package == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -267,29 +363,20 @@ jobs:
             platform: android
             arch: aarch64
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          tool: just
+          persist-credentials: false
 
-      - uses: actions/setup-java@v6
+      - uses: ./.github/actions/setup-base
+
+      - uses: ./.github/actions/setup-android
         if: matrix.platform == 'android'
         with:
-          distribution: temurin
-          java-version: "25"
-
-      - name: Install Android CLI
-        if: matrix.platform == 'android'
-        shell: bash
-        run: >-
-          curl -fsSL
-          https://dl.google.com/android/cli/latest/linux_x86_64/install.sh |
-          bash
+          gradle: "true"
 
       - run: just setup-rust
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: package-${{ matrix.platform }}
           save-if: >-
@@ -299,6 +386,17 @@ jobs:
             ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
             }}
 
+      # taiki-e/install-action v2
+      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f
+        if: runner.os == 'Linux'
+        with:
+          tool: wild@0.10.0
+
+      # taiki-e/install-action v2
+      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f
+        with:
+          tool: cargo-about@0.9.2
+
       - run: just setup-for-package
 
       - run: just setup-android
@@ -306,7 +404,8 @@ jobs:
 
       - run: just package "${{ matrix.platform }}" dev "${{ matrix.arch }}"
 
-      - uses: actions/upload-artifact@v7
+      # actions/upload-artifact v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: matrix.platform == 'desktop'
         with:
           name: build-${{ runner.os }}-${{ runner.arch }}
@@ -319,7 +418,8 @@ jobs:
             target/package/*.debug
             target/package/*.pdb
 
-      - uses: actions/upload-artifact@v7
+      # actions/upload-artifact v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: matrix.platform == 'android'
         with:
           name: build-android-aarch64
@@ -329,3 +429,49 @@ jobs:
             target/package/*.apk
             target/package/*.so
             target/package/*.sha256
+
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
+
+  ci-required:
+    name: CI required
+    # Without `always()`, GitHub skips this job after a failed dependency and a
+    # required check can appear successful instead of reporting the failure.
+    if: ${{ always() }}
+    needs:
+      - changes
+      - check-static
+      - check-xtask
+      - test-wgsl
+      - test-rust
+      - check-clippy
+      - package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Require successful dependencies
+        shell: bash
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          CHANGES_RUST: ${{ needs.changes.outputs.rust }}
+          CHANGES_WGSL: ${{ needs.changes.outputs.wgsl }}
+          CHANGES_PACKAGE: ${{ needs.changes.outputs.package }}
+        run: |
+          set -euo pipefail
+          allowed=()
+          if [[ "${CHANGES_RUST}" != "true" ]]; then
+            allowed+=(check-xtask test-rust check-clippy)
+          fi
+          if [[ "${CHANGES_WGSL}" != "true" ]]; then
+            allowed+=(test-wgsl)
+          fi
+          if [[ "${CHANGES_PACKAGE}" != "true" ]]; then
+            allowed+=(package)
+          fi
+          ALLOWED_SKIPPED="$(IFS=,; echo "${allowed[*]}")" \
+            python3 .github/scripts/check_ci_results.py
