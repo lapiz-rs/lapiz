@@ -16,8 +16,6 @@ jobs:
     name: Build (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
-    env:
-      CARGO_TERM_COLOR: always
     strategy:
       fail-fast: false
       matrix:
@@ -43,27 +41,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # taiki-e/install-action v2
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f
-        with:
-          tool: just
+      - uses: ./.github/actions/setup-base
 
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+      - uses: ./.github/actions/setup-android
         if: matrix.platform == 'android'
-        with:
-          distribution: temurin
-          java-version: "25"
-
-      - name: Install Android CLI
-        if: matrix.platform == 'android'
-        shell: bash
-        run: |
-          bin="$RUNNER_TEMP/android-cli"
-          mkdir -p "$bin"
-          curl -fsSL -o "$bin/android" \
-            https://dl.google.com/android/cli/latest/linux_x86_64/android
-          chmod +x "$bin/android"
-          echo "$bin" >> "$GITHUB_PATH"
 
       - run: just setup-rust
 

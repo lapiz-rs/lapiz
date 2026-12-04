@@ -1,0 +1,25 @@
+name: Setup Android CLI
+description: Install Java 25 and the Android CLI binary on Linux runners.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+      with:
+        distribution: temurin
+        java-version: "25"
+
+    - name: Install Android CLI
+      shell: bash
+      run: |
+        set -euo pipefail
+        version="1.1.16919734"
+        sha256="2aabb936c5e67d580ba164a9ee6c01e5142db55e2cd567b5c57a25d92b1b84cf"
+        bin="$RUNNER_TEMP/android-cli"
+        mkdir -p "$bin"
+        curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
+          -o "$bin/android" \
+          "https://dl.google.com/android/cli/${version}/linux_x86_64/android"
+        echo "${sha256}  $bin/android" | sha256sum --check
+        chmod +x "$bin/android"
+        echo "$bin" >> "$GITHUB_PATH"

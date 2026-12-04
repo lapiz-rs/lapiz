@@ -2,17 +2,15 @@ name: Build
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  CARGO_TERM_COLOR: always
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}${{ github.ref_name == 'main' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.ref_name != 'main' }}
 
 jobs:
   test-unit:
@@ -23,15 +21,15 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          tool: just
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-base
 
       - run: just setup-rust
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: test
           save-if: >-
@@ -56,15 +54,15 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          tool: just
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-base
 
       - run: just setup-rust
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: test-doc
           save-if: >-
@@ -79,15 +77,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .node-version
 
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: just
+      - uses: ./.github/actions/setup-base
 
       - run: just setup-ci-vulkan
 
@@ -97,15 +95,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          tool: just
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-base
 
       - run: just setup-format
 
-      - uses: tombi-toml/setup-tombi@v1.11.3
+      - uses: tombi-toml/setup-tombi@7417bd6e820cf0d4f89d77b48d13ba5d060435bf # v1.11.3
 
       - run: just check-fmt
 
@@ -130,29 +128,18 @@ jobs:
             platform: android
             arch: aarch64
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          tool: just
+          persist-credentials: false
 
-      - uses: actions/setup-java@v6
-        if: matrix.platform == 'android'
-        with:
-          distribution: temurin
-          java-version: "25"
+      - uses: ./.github/actions/setup-base
 
-      - name: Install Android CLI
+      - uses: ./.github/actions/setup-android
         if: matrix.platform == 'android'
-        shell: bash
-        run: >-
-          curl -fsSL
-          https://dl.google.com/android/cli/latest/linux_x86_64/install.sh |
-          bash
 
       - run: just setup-rust
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: clippy-${{ matrix.platform }}
           save-if: >-
@@ -173,15 +160,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          tool: just
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-base
 
       - run: just setup-rust
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: test
           save-if: false
@@ -194,15 +181,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          tool: just
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-base
 
       - run: just setup-rust
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: test
           save-if: false
@@ -211,19 +198,40 @@ jobs:
 
       - run: just check-let-type-annotation
 
+  check-relative-import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-base
+
+      - run: just setup-rust
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: test
+          save-if: false
+
+      - run: just setup-linux
+
+      - run: just check-relative-import
+
   check-deny:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          tool: just
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-base
 
       - run: just setup-rust
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: test
           save-if: false
@@ -236,11 +244,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          tool: just
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-base
 
       - run: just setup-reuse
 
@@ -267,29 +275,18 @@ jobs:
             platform: android
             arch: aarch64
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          tool: just
+          persist-credentials: false
 
-      - uses: actions/setup-java@v6
-        if: matrix.platform == 'android'
-        with:
-          distribution: temurin
-          java-version: "25"
+      - uses: ./.github/actions/setup-base
 
-      - name: Install Android CLI
+      - uses: ./.github/actions/setup-android
         if: matrix.platform == 'android'
-        shell: bash
-        run: >-
-          curl -fsSL
-          https://dl.google.com/android/cli/latest/linux_x86_64/install.sh |
-          bash
 
       - run: just setup-rust
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: package-${{ matrix.platform }}
           save-if: >-
@@ -306,7 +303,8 @@ jobs:
 
       - run: just package "${{ matrix.platform }}" dev "${{ matrix.arch }}"
 
-      - uses: actions/upload-artifact@v7
+      # actions/upload-artifact v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: matrix.platform == 'desktop'
         with:
           name: build-${{ runner.os }}-${{ runner.arch }}
@@ -319,7 +317,8 @@ jobs:
             target/package/*.debug
             target/package/*.pdb
 
-      - uses: actions/upload-artifact@v7
+      # actions/upload-artifact v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: matrix.platform == 'android'
         with:
           name: build-android-aarch64
@@ -329,3 +328,32 @@ jobs:
             target/package/*.apk
             target/package/*.so
             target/package/*.sha256
+
+  ci-required:
+    name: CI required
+    # Without `always()`, GitHub skips this job after a failed dependency and a
+    # required check can appear successful instead of reporting the failure.
+    if: ${{ always() }}
+    needs:
+      - test-unit
+      - test-doc
+      - test-wgsl
+      - check-fmt
+      - check-clippy
+      - check-import-alias
+      - check-let-type-annotation
+      - check-relative-import
+      - check-deny
+      - check-reuse
+      - package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Require successful dependencies
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/scripts/check_ci_results.py
