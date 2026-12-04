@@ -64,12 +64,13 @@ jobs:
           echo "wgsl=$wgsl" >> "$GITHUB_OUTPUT"
 
   check-static:
-    name: Static checks (fmt, deny, reuse)
+    name: Static checks (fmt, deny, reuse, scripts, blob size)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: ./.github/actions/setup-base
@@ -92,6 +93,34 @@ jobs:
       - run: just setup-reuse
 
       - run: just check-reuse
+
+      - name: Check changed blob sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            base='${{ github.event.pull_request.base.sha }}'
+            head='${{ github.event.pull_request.head.sha }}'
+          else
+            base='${{ github.event.before }}'
+            head='${{ github.sha }}'
+          fi
+          python3 .github/scripts/check_blob_size.py \
+            --base "$base" \
+            --head "$head" \
+            --max-bytes 512000 \
+            --allowlist .github/blob-size-allowlist.txt
+
+      - name: Test CI and build scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
 
   check-xtask:
     name: Custom lints (xtask)
@@ -118,11 +147,17 @@ jobs:
             ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
             }}
 
+      - run: cargo test --locked -p xtask
+
       - run: just check-import-alias
 
       - run: just check-let-type-annotation
 
       - run: just check-relative-import
+
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
 
   test-wgsl:
     needs: changes
@@ -149,6 +184,10 @@ jobs:
       - run: just setup-ci-vulkan
 
       - run: just test-wgsl
+
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
 
   test-rust:
     name: test-rust (${{ matrix.os }})
@@ -202,6 +241,10 @@ jobs:
 
       - run: just test-doc
 
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
+
   check-clippy:
     name: check-clippy (${{ matrix.platform }}, ${{ matrix.os }})
     needs: changes
@@ -252,6 +295,10 @@ jobs:
         if: matrix.platform == 'android'
 
       - run: just check-clippy "${{ matrix.platform }}" "${{ matrix.arch }}"
+
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
 
   package:
     name: package (${{ matrix.platform }}, ${{ matrix.os }})
@@ -342,6 +389,10 @@ jobs:
             target/package/*.apk
             target/package/*.so
             target/package/*.sha256
+
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
 
   ci-required:
     name: CI required
