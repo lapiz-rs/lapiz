@@ -21,6 +21,7 @@ def load_module(name: str):
 
 check_blob_size = load_module("check_blob_size")
 check_ci_results = load_module("check_ci_results")
+render_release_notes = load_module("render_release_notes")
 
 
 class CheckCiResultsTests(unittest.TestCase):
@@ -136,6 +137,52 @@ class CheckBlobSizeTests(unittest.TestCase):
                 check_blob_size.load_allowlist(allowlist),
                 {"assets/big.bin"},
             )
+
+
+class RenderReleaseNotesTests(unittest.TestCase):
+    def test_rewrites_relative_images_and_preserves_external_links(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            changelog_dir = root / "docs" / "changelog" / "0.1.0"
+            changelog_dir.mkdir(parents=True)
+            (changelog_dir / "main_page.png").write_bytes(b"png")
+
+            source = (
+                "# 0.1.0\n\n"
+                "![](main_page.png)\n"
+                '![Alt](./main_page.png "Caption")\n'
+                "![Remote](https://example.com/pic.png)\n"
+                "[Link](https://example.com)\n"
+            )
+            rendered = render_release_notes.rewrite_release_notes(
+                source,
+                repo="lapiz-rs/lapiz",
+                tag="v0.1.0",
+                changelog_dir=pathlib.PurePosixPath("docs/changelog/0.1.0"),
+                repo_root=root,
+            )
+
+            expected_url = (
+                "https://raw.githubusercontent.com/lapiz-rs/lapiz/v0.1.0/"
+                "docs/changelog/0.1.0/main_page.png"
+            )
+            self.assertIn(f"![]({expected_url})", rendered)
+            self.assertIn(f'![Alt]({expected_url} "Caption")', rendered)
+            self.assertIn("![Remote](https://example.com/pic.png)", rendered)
+            self.assertIn("[Link](https://example.com)", rendered)
+
+    def test_missing_local_image_raises(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "docs" / "changelog" / "0.1.0").mkdir(parents=True)
+            with self.assertRaises(FileNotFoundError):
+                render_release_notes.rewrite_release_notes(
+                    "![](missing.png)\n",
+                    repo="lapiz-rs/lapiz",
+                    tag="v0.1.0",
+                    changelog_dir=pathlib.PurePosixPath("docs/changelog/0.1.0"),
+                    repo_root=root,
+                )
 
 
 if __name__ == "__main__":
