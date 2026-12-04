@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Run cross-platform dev packaging
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -20,6 +26,7 @@ jobs:
     outputs:
       rust: ${{ steps.detect.outputs.rust }}
       wgsl: ${{ steps.detect.outputs.wgsl }}
+      package: ${{ steps.detect.outputs.package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -29,12 +36,23 @@ jobs:
       - name: Detect changed paths
         id: detect
         shell: bash
+        env:
+          HAS_PACKAGE_LABEL: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'R-CIPackage') }}
+          DISPATCH_PACKAGE: ${{ inputs.package }}
         run: |
           set -euo pipefail
 
-          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
+          if [[ "${{ github.event_name }}" == "push" ]]; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
             echo "wgsl=true" >> "$GITHUB_OUTPUT"
+            echo "package=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "wgsl=true" >> "$GITHUB_OUTPUT"
+            echo "package=${DISPATCH_PACKAGE:-true}" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -54,14 +72,20 @@ jobs:
             esac
 
             case "$f" in
-              *.wgsl|*.wesl|crates/lapiz_color/*|.node-version|justfile|.github/*)
+              *.wgsl|*.wesl|wesl.toml|*/wesl.toml|.node-version|justfile|.github/*)
                 wgsl=true
                 ;;
             esac
           done
 
+          package=false
+          if [[ "${HAS_PACKAGE_LABEL}" == "true" ]]; then
+            package=true
+          fi
+
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "wgsl=$wgsl" >> "$GITHUB_OUTPUT"
+          echo "package=$package" >> "$GITHUB_OUTPUT"
 
   check-static:
     name: Static checks (fmt, deny, reuse, scripts, blob size)
@@ -303,7 +327,7 @@ jobs:
   package:
     name: package (${{ matrix.platform }}, ${{ matrix.os }})
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' }}
+    if: ${{ needs.changes.outputs.package == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -420,14 +444,18 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
           CHANGES_RUST: ${{ needs.changes.outputs.rust }}
           CHANGES_WGSL: ${{ needs.changes.outputs.wgsl }}
+          CHANGES_PACKAGE: ${{ needs.changes.outputs.package }}
         run: |
           set -euo pipefail
           allowed=()
           if [[ "${CHANGES_RUST}" != "true" ]]; then
-            allowed+=(check-xtask test-rust check-clippy package)
+            allowed+=(check-xtask test-rust check-clippy)
           fi
           if [[ "${CHANGES_WGSL}" != "true" ]]; then
             allowed+=(test-wgsl)
+          fi
+          if [[ "${CHANGES_PACKAGE}" != "true" ]]; then
+            allowed+=(package)
           fi
           ALLOWED_SKIPPED="$(IFS=,; echo "${allowed[*]}")" \
             python3 .github/scripts/check_ci_results.py
