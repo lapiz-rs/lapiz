@@ -3028,7 +3028,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_about"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "iced_core",
@@ -3043,7 +3043,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_abr"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "clap",
@@ -3054,7 +3054,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_abr_bridge"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3073,7 +3073,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_abr_derive"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -3083,7 +3083,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_actions"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3120,7 +3120,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_anti_aliasing"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "encase",
  "lapiz_image",
@@ -3132,7 +3132,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_app"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "bevy_math",
@@ -3194,7 +3194,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_asset_tag_editor"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "iced_core",
@@ -3213,7 +3213,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_assets"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3241,7 +3241,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_brush"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "bevy_math",
@@ -3292,7 +3292,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_bucket_tool"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "bevy_math",
  "bytemuck",
@@ -3323,7 +3323,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_builtin_docks"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "bevy_math",
@@ -3357,7 +3357,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_canvas"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "bevy_math",
@@ -3400,7 +3400,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_color"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -3423,7 +3423,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_color_selector"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "bitflags 2.13.2",
@@ -3449,7 +3449,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_config"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -3466,14 +3466,14 @@ dependencies = [
 
 [[package]]
 name = "lapiz_dirs"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "directories",
 ]
 
 [[package]]
 name = "lapiz_dock"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "iced_core",
  "iced_futures",
@@ -3494,7 +3494,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_effect"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -3540,7 +3540,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_effect_derive"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3549,7 +3549,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_eye_dropper"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3571,7 +3571,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_file_dialog"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "futures",
@@ -3582,7 +3582,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_filter"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "bevy_math",
@@ -3620,7 +3620,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_headless_filter"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "bevy_math",
@@ -3643,7 +3643,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_headless_painter"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "bevy_math",
@@ -3672,7 +3672,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_i18n"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -3687,7 +3687,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_image"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "bevy_math",
@@ -3729,7 +3729,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_image_exporter"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "futures",
@@ -3758,7 +3758,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_image_importer"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "futures",
@@ -3783,7 +3783,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_input"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "bitflags 2.13.2",
  "futures",
@@ -3803,7 +3803,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_lazuli"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "glam 0.30.10",
@@ -3814,7 +3814,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_main_view"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "bevy_math",
@@ -3862,7 +3862,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_math"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "bevy_math",
  "glam 0.30.10",
@@ -3872,7 +3872,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_new_canvas_dialog"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "glam 0.30.10",
@@ -3892,7 +3892,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_photoshop_brush_engine"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "futures",
@@ -3920,7 +3920,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_render"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "bevy_math",
@@ -3952,7 +3952,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_report"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3968,7 +3968,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_runtime"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "async-broadcast",
@@ -3997,7 +3997,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_runtime_derive"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4006,7 +4006,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_selection_tool"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "bevy_math",
  "bytemuck",
@@ -4036,7 +4036,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_settings"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "iced_core",
@@ -4058,7 +4058,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_shader_function_editor"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "iced_core",
@@ -4076,7 +4076,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_transform_tool"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "bevy_math",
@@ -4106,7 +4106,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_undo"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "downcast-rs 2.0.2",
@@ -4120,7 +4120,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_utils"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "downcast-rs 2.0.2",
  "dyn-clone",
@@ -4131,7 +4131,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_utils_derive"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4140,7 +4140,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_wesl"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "lapiz_wesl_macros",
  "wesl",
@@ -4149,7 +4149,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_wesl_macros"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4157,7 +4157,7 @@ dependencies = [
 
 [[package]]
 name = "lapiz_widgets"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "glam 0.30.10",
  "iced",
@@ -8741,7 +8741,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "clap",
  "ra_ap_syntax",
