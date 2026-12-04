@@ -140,19 +140,23 @@ class CheckBlobSizeTests(unittest.TestCase):
 
 
 class RenderReleaseNotesTests(unittest.TestCase):
-    def test_rewrites_relative_images_and_preserves_external_links(self) -> None:
+    def test_rewrites_relative_images_and_links_and_preserves_external_links(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             changelog_dir = root / "docs" / "changelog" / "0.1.0"
             changelog_dir.mkdir(parents=True)
             (changelog_dir / "main_page.png").write_bytes(b"png")
+            (changelog_dir / "CHANGELOG-zh-CN.md").write_text("# 0.1.0\n", encoding="utf-8")
 
             source = (
                 "# 0.1.0\n\n"
+                "[简体中文](CHANGELOG-zh-CN.md)\n"
+                "[中文总览](CHANGELOG-zh-CN.md#overview)\n"
                 "![](main_page.png)\n"
                 '![Alt](./main_page.png "Caption")\n'
                 "![Remote](https://example.com/pic.png)\n"
                 "[Link](https://example.com)\n"
+                "[Section](#overview)\n"
             )
             rendered = render_release_notes.rewrite_release_notes(
                 source,
@@ -162,22 +166,37 @@ class RenderReleaseNotesTests(unittest.TestCase):
                 repo_root=root,
             )
 
-            expected_url = (
+            expected_img = (
                 "https://raw.githubusercontent.com/lapiz-rs/lapiz/v0.1.0/"
                 "docs/changelog/0.1.0/main_page.png"
             )
-            self.assertIn(f"![]({expected_url})", rendered)
-            self.assertIn(f'![Alt]({expected_url} "Caption")', rendered)
+            expected_doc = (
+                "https://github.com/lapiz-rs/lapiz/blob/v0.1.0/"
+                "docs/changelog/0.1.0/CHANGELOG-zh-CN.md"
+            )
+            self.assertIn(f"[简体中文]({expected_doc})", rendered)
+            self.assertIn(f"[中文总览]({expected_doc}#overview)", rendered)
+            self.assertIn(f"![]({expected_img})", rendered)
+            self.assertIn(f'![Alt]({expected_img} "Caption")', rendered)
             self.assertIn("![Remote](https://example.com/pic.png)", rendered)
             self.assertIn("[Link](https://example.com)", rendered)
+            self.assertIn("[Section](#overview)", rendered)
 
-    def test_missing_local_image_raises(self) -> None:
+    def test_missing_local_path_raises(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             (root / "docs" / "changelog" / "0.1.0").mkdir(parents=True)
             with self.assertRaises(FileNotFoundError):
                 render_release_notes.rewrite_release_notes(
                     "![](missing.png)\n",
+                    repo="lapiz-rs/lapiz",
+                    tag="v0.1.0",
+                    changelog_dir=pathlib.PurePosixPath("docs/changelog/0.1.0"),
+                    repo_root=root,
+                )
+            with self.assertRaises(FileNotFoundError):
+                render_release_notes.rewrite_release_notes(
+                    "[中文](missing.md)\n",
                     repo="lapiz-rs/lapiz",
                     tag="v0.1.0",
                     changelog_dir=pathlib.PurePosixPath("docs/changelog/0.1.0"),
