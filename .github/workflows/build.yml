@@ -88,7 +88,7 @@ jobs:
           echo "package=$package" >> "$GITHUB_OUTPUT"
 
   check-static:
-    name: Static checks (fmt, deny, reuse, scripts, blob size)
+    name: Static checks
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
