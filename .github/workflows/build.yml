@@ -13,13 +13,92 @@ concurrency:
   cancel-in-progress: ${{ github.ref_name != 'main' }}
 
 jobs:
-  test-unit:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      rust: ${{ steps.detect.outputs.rust }}
+      wgsl: ${{ steps.detect.outputs.wgsl }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect changed paths
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "wgsl=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          base='${{ github.event.pull_request.base.sha }}'
+          head='${{ github.event.pull_request.head.sha }}'
+          mapfile -t files < <(git diff --name-only --no-renames "$base" "$head")
+
+          rust=false
+          wgsl=false
+          for f in "${files[@]}"; do
+            case "$f" in
+              *.md|docs/*|.github/ISSUE_TEMPLATE/*|LICENSE*|LICENSES/*)
+                ;;
+              *)
+                rust=true
+                ;;
+            esac
+
+            case "$f" in
+              *.wgsl|*.wesl|crates/lapiz_color/*|.node-version|justfile|.github/*)
+                wgsl=true
+                ;;
+            esac
+          done
+
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "wgsl=$wgsl" >> "$GITHUB_OUTPUT"
+
+  check-static:
+    name: Static checks (fmt, deny, reuse)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-base
+
+      - run: just setup-format
+
+      - uses: tombi-toml/setup-tombi@7417bd6e820cf0d4f89d77b48d13ba5d060435bf # v1.11.3
+
+      - run: just check-fmt
+
+      # taiki-e/install-action v2
+      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f
+        with:
+          tool: cargo-deny@0.20.2
+
+      - run: just setup-deny
+
+      - run: just check-deny
+
+      - run: just setup-reuse
+
+      - run: just check-reuse
+
+  check-xtask:
+    name: Custom lints (xtask)
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -31,7 +110,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: test
+          shared-key: xtask
           save-if: >-
             ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
             }}
@@ -39,42 +118,17 @@ jobs:
             ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
             }}
 
-      - uses: ./.github/actions/setup-linux-deps
-        with:
-          vulkan: "true"
+      - run: just check-import-alias
 
-      - run: just test-unit
+      - run: just check-let-type-annotation
 
-  test-doc:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup-base
-
-      - run: just setup-rust
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: test-doc
-          save-if: >-
-            ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
-            }}
-
-      - uses: ./.github/actions/setup-linux-deps
-
-      - run: just test-doc
+      - run: just check-relative-import
 
   test-wgsl:
+    needs: changes
+    if: ${{ needs.changes.outputs.wgsl == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -96,9 +150,16 @@ jobs:
 
       - run: just test-wgsl
 
-  check-fmt:
-    runs-on: ubuntu-latest
+  test-rust:
+    name: test-rust (${{ matrix.os }})
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -106,14 +167,45 @@ jobs:
 
       - uses: ./.github/actions/setup-base
 
-      - run: just setup-format
+      # taiki-e/install-action v2
+      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f
+        with:
+          tool: cargo-nextest
 
-      - uses: tombi-toml/setup-tombi@7417bd6e820cf0d4f89d77b48d13ba5d060435bf # v1.11.3
+      - run: just setup-rust
 
-      - run: just check-fmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: test
+          save-if: >-
+            ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
+            }}
+          cache-on-failure: >-
+            ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
+            }}
+
+      - uses: ./.github/actions/setup-linux-deps
+        with:
+          vulkan: "true"
+
+      - run: just test-nextest
+
+      # actions/upload-artifact v7
+      - name: Upload nextest JUnit report
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nextest-junit-${{ matrix.os }}
+          retention-days: 1
+          if-no-files-found: warn
+          path: target/nextest/ci/junit.xml
+
+      - run: just test-doc
 
   check-clippy:
     name: check-clippy (${{ matrix.platform }}, ${{ matrix.os }})
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -161,111 +253,10 @@ jobs:
 
       - run: just check-clippy "${{ matrix.platform }}" "${{ matrix.arch }}"
 
-  check-import-alias:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup-base
-
-      - run: just setup-rust
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: test
-          save-if: false
-
-      - uses: ./.github/actions/setup-linux-deps
-
-      - run: just check-import-alias
-
-  check-let-type-annotation:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup-base
-
-      - run: just setup-rust
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: test
-          save-if: false
-
-      - uses: ./.github/actions/setup-linux-deps
-
-      - run: just check-let-type-annotation
-
-  check-relative-import:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup-base
-
-      - run: just setup-rust
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: test
-          save-if: false
-
-      - uses: ./.github/actions/setup-linux-deps
-
-      - run: just check-relative-import
-
-  check-deny:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup-base
-
-      - run: just setup-rust
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: test
-          save-if: false
-
-      # taiki-e/install-action v2
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f
-        with:
-          tool: cargo-deny@0.20.2
-
-      - run: just setup-deny
-
-      - run: just check-deny
-
-  check-reuse:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup-base
-
-      - run: just setup-reuse
-
-      - run: just check-reuse
-
   package:
     name: package (${{ matrix.platform }}, ${{ matrix.os }})
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -358,16 +349,12 @@ jobs:
     # required check can appear successful instead of reporting the failure.
     if: ${{ always() }}
     needs:
-      - test-unit
-      - test-doc
+      - changes
+      - check-static
+      - check-xtask
       - test-wgsl
-      - check-fmt
+      - test-rust
       - check-clippy
-      - check-import-alias
-      - check-let-type-annotation
-      - check-relative-import
-      - check-deny
-      - check-reuse
       - package
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -377,6 +364,19 @@ jobs:
           persist-credentials: false
 
       - name: Require successful dependencies
+        shell: bash
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: python3 .github/scripts/check_ci_results.py
+          CHANGES_RUST: ${{ needs.changes.outputs.rust }}
+          CHANGES_WGSL: ${{ needs.changes.outputs.wgsl }}
+        run: |
+          set -euo pipefail
+          allowed=()
+          if [[ "${CHANGES_RUST}" != "true" ]]; then
+            allowed+=(check-xtask test-rust check-clippy package)
+          fi
+          if [[ "${CHANGES_WGSL}" != "true" ]]; then
+            allowed+=(test-wgsl)
+          fi
+          ALLOWED_SKIPPED="$(IFS=,; echo "${allowed[*]}")" \
+            python3 .github/scripts/check_ci_results.py

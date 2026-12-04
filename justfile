@@ -145,6 +145,10 @@ test: test-unit test-doc test-wgsl
 test-unit:
     cargo test --workspace --all-targets --locked
 
+# Run workspace unit and integration tests with cargo-nextest
+test-nextest:
+    cargo nextest run --workspace --all-targets --locked --no-fail-fast --profile ci
+
 # Run workspace documentation tests
 test-doc:
     cargo test --workspace --doc --locked
