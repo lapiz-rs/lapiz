@@ -2,11 +2,11 @@ use std::sync::LazyLock;
 
 use iced_core::{Element, Length, widget::Void, window};
 use iced_runtime::Task;
-use lapiz_canvas::{CanvasAppExt, CanvasId, CanvasUndoStackAppExt};
+use lapiz_canvas::{CanvasAppExt as _, CanvasId, CanvasUndoStackAppExt as _};
 use lapiz_dock::dock::{Dock, DockId};
 use lapiz_runtime::{Renderer, Theme, global::Globals};
 use lapiz_undo::UndoStacks;
-use lapiz_utils::log_err::LogErr;
+use lapiz_utils::log_err::LogErr as _;
 use lapiz_widgets::{button, flex::Flex, label};
 
 #[derive(Default)]
@@ -16,7 +16,7 @@ pub enum HistoryDockMessage {
     SetCursor(usize, CanvasId),
 }
 
-pub const HISTORY_DOCK_ID: LazyLock<DockId> = LazyLock::new(|| DockId::new("history_dock".into()));
+pub static HISTORY_DOCK_ID: LazyLock<DockId> = LazyLock::new(|| DockId::new("history_dock".into()));
 
 impl Dock for HistoryDock {
     type Message = HistoryDockMessage;
