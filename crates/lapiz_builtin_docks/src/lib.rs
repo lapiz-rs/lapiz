@@ -1,6 +1,7 @@
 pub mod brush_preset;
 pub mod canvas;
 pub mod color_selector;
+pub mod history;
 pub mod layers;
 pub mod recent_files;
 pub mod tool_box;
@@ -12,8 +13,9 @@ use lapiz_dock::DockRegistry;
 use lapiz_runtime::{Runtime, plugin::Plugin};
 
 use crate::{
-    brush_preset::BrushPresetDock, color_selector::ColorSelectorDock, layers::LayersDock,
-    recent_files::LandingDock, tool_box::ToolBoxDock, tool_options::ToolOptionsDock,
+    brush_preset::BrushPresetDock, color_selector::ColorSelectorDock, history::HistoryDock,
+    layers::LayersDock, recent_files::LandingDock, tool_box::ToolBoxDock,
+    tool_options::ToolOptionsDock,
 };
 
 /// Plugin that initializes localization and registers all built-in workspace [`Dock`](lapiz_dock::dock::Dock) panels in [`DockRegistry`].
@@ -38,6 +40,7 @@ impl Plugin for BuiltinDocksPlugin {
         registry.register(LandingDock::new());
         registry.register(LayersDock::default());
         registry.register(ToolBoxDock::new());
+        registry.register(HistoryDock::default());
 
         app.add_global_instance(registry);
     }

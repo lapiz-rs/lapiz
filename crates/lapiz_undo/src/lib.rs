@@ -107,6 +107,10 @@ impl UndoStack {
         )
     }
 
+    pub fn history(&self) -> impl Iterator<Item = &UndoCommandData> {
+        self.history.iter()
+    }
+
     pub fn queue(&mut self) -> QueuedUndoCommand {
         let (tx, rx) = oneshot::channel();
         self.queue.push_back(rx);
@@ -275,7 +279,7 @@ impl fmt::Debug for UndoStack {
 
 /// Entry in an [`UndoStack`] holding an executed [`UndoCommand`].
 pub struct UndoCommandData {
-    command: Box<dyn UndoCommand>,
+    pub command: Box<dyn UndoCommand>,
 }
 
 /// A reversible state mutation that can be applied and rolled back by an [`UndoStack`].
