@@ -419,7 +419,7 @@ pub fn primary(theme: &Theme, status: Status) -> Style {
 pub fn transparent(theme: &Theme, status: Status) -> Style {
     let p = theme.palette();
     let base = Style {
-        text_color: p.background.weak.text,
+        text_color: p.background.base.text,
         border: Border::default(),
         ..Style::default()
     };
@@ -427,12 +427,12 @@ pub fn transparent(theme: &Theme, status: Status) -> Style {
         Status::Active => base,
         Status::Hovered => Style {
             background: Some(Background::Color(p.primary.weak.color)),
-            text_color: p.primary.weak.color,
+            text_color: p.primary.weak.text,
             ..base
         },
         Status::Pressed => Style {
             background: Some(Background::Color(p.primary.base.color)),
-            text_color: p.primary.strong.color,
+            text_color: p.primary.strong.text,
             ..base
         },
         Status::Disabled => disabled(base),
