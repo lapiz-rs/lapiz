@@ -1,7 +1,7 @@
 use std::{sync::LazyLock, time::Duration};
 
 use ::image::DynamicImage;
-use bevy_math::{Mat3, Rect, UVec2, Vec2};
+use bevy_math::{Mat3, UVec2, Vec2};
 use iced_core::{
     Color, Element, Event, Image, Length, Point, Rectangle, Renderer as _, Shell, Size, Vector,
     Widget,
@@ -20,6 +20,7 @@ use iced_graphics::geometry;
 use iced_runtime::Task;
 use lapiz_canvas::{
     CanvasAppExt as _, CanvasId,
+    control::CanvasTransform,
     event::{CanvasCreated, CanvasRemoved, CanvasUpdated, CurrentCanvasChanged},
 };
 use lapiz_dock::dock::{Dock, DockId};
@@ -28,8 +29,17 @@ use lapiz_runtime::{Renderer, Theme, event::Event as _, global::Globals};
 use lapiz_utils::log_err::LogErr as _;
 use lapiz_widgets::canvas::{Frame, Path, Stroke};
 
+const THUMBNAIL_REFRESH_INTERVAL: Duration = Duration::from_secs(1);
+const WHEEL_PIXEL_STEP: f32 = 30.0;
+const ZOOM_BASE: f32 = 1.1;
+const MIN_ZOOM: f32 = 0.05;
+const MAX_ZOOM: f32 = 64.0;
+
 const VIEWPORT_OUTLINE_COLOR: Color = Color::from_rgb(0.95, 0.25, 0.25);
 const VIEWPORT_SHADOW_COLOR: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.6);
+
+pub static NAVIGATOR_DOCK_ID: LazyLock<DockId> =
+    LazyLock::new(|| DockId::new("navigator_dock".into()));
 
 #[derive(Default)]
 pub struct NavigatorDock {
@@ -41,6 +51,15 @@ pub struct NavigatorDock {
 }
 
 impl NavigatorDock {
+    fn sync_current_canvas(&mut self, globals: &Globals) {
+        let current_id = globals.current_canvas_id();
+        if self.canvas_id != current_id {
+            self.canvas_id = current_id;
+            self.handle = None;
+            self.dirty = current_id.is_some();
+        }
+    }
+
     fn request_thumbnail(&mut self, globals: &Globals) -> Task<NavigatorDockMessage> {
         if !self.dirty || self.in_flight || self.size.x == 0 || self.size.y == 0 {
             return Task::none();
@@ -82,11 +101,10 @@ impl NavigatorDock {
 }
 
 pub enum NavigatorDockMessage {
-    Tick,
+    SyncCanvas,
     Resized(UVec2),
     CenterOn(Vec2),
-    CanvasSwitched(CanvasId),
-    CanvasContextChanged,
+    Zoom(f32),
     CanvasUpdated(CanvasId),
     CanvasRemoved(CanvasId),
     ThumbnailUpdated {
@@ -95,9 +113,6 @@ pub enum NavigatorDockMessage {
         thumbnail: Option<DynamicImage>,
     },
 }
-
-pub static NAVIGATOR_DOCK_ID: LazyLock<DockId> =
-    LazyLock::new(|| DockId::new("navigator_dock".into()));
 
 impl Dock for NavigatorDock {
     type Message = NavigatorDockMessage;
@@ -125,7 +140,7 @@ impl Dock for NavigatorDock {
             reported_size: self.size,
             reported_canvas_id: self.canvas_id,
             canvas_id,
-            canvas_widget_bounds: canvas.transform.widget_bounds,
+            canvas_widget_size: canvas.transform.widget_bounds.size(),
             canvas_pixel_to_widget: canvas.transform.pixel_to_widget,
             canvas_size: canvas.image.size(),
         })
@@ -133,13 +148,8 @@ impl Dock for NavigatorDock {
 
     fn update(&mut self, message: Self::Message, globals: &mut Globals) -> Task<Self::Message> {
         match message {
-            NavigatorDockMessage::Tick => {
-                if globals.current_canvas_id() != self.canvas_id {
-                    self.canvas_id = globals.current_canvas_id();
-                    self.handle = None;
-                    self.dirty = self.canvas_id.is_some();
-                }
-
+            NavigatorDockMessage::SyncCanvas => {
+                self.sync_current_canvas(globals);
                 self.request_thumbnail(globals)
             }
             NavigatorDockMessage::Resized(size) => {
@@ -153,40 +163,17 @@ impl Dock for NavigatorDock {
             }
             NavigatorDockMessage::CenterOn(target_pixel) => {
                 if let Some(canvas) = globals.current_canvas_mut() {
-                    let widget_size = canvas.transform.widget_bounds.size();
-                    if widget_size.x > 0.0 && widget_size.y > 0.0 {
-                        let widget_center = widget_size * 0.5;
-                        let current_widget_pos = canvas
-                            .transform
-                            .pixel_to_widget
-                            .transform_point2(target_pixel);
-                        canvas
-                            .transform
-                            .translate(widget_center - current_widget_pos);
-                    }
+                    center_canvas(&mut canvas.transform, target_pixel);
                 }
 
                 Task::none()
             }
-            NavigatorDockMessage::CanvasSwitched(canvas_id) => {
-                if self.canvas_id == Some(canvas_id) {
-                    return Task::none();
+            NavigatorDockMessage::Zoom(factor) => {
+                if let Some(canvas) = globals.current_canvas_mut() {
+                    zoom_canvas(&mut canvas.transform, factor);
                 }
 
-                self.canvas_id = Some(canvas_id);
-                self.handle = None;
-                self.dirty = true;
-                self.request_thumbnail(globals)
-            }
-            NavigatorDockMessage::CanvasContextChanged => {
-                let current_id = globals.current_canvas_id();
-                if self.canvas_id != current_id {
-                    self.canvas_id = current_id;
-                    self.handle = None;
-                }
-
-                self.dirty = current_id.is_some();
-                self.request_thumbnail(globals)
+                Task::none()
             }
             NavigatorDockMessage::CanvasUpdated(canvas_id) => {
                 if globals.current_canvas_id() == Some(canvas_id) {
@@ -201,14 +188,8 @@ impl Dock for NavigatorDock {
                     self.handle = None;
                 }
 
-                if let Some(current_id) = globals.current_canvas_id() {
-                    self.canvas_id = Some(current_id);
-                    self.dirty = true;
-                    self.request_thumbnail(globals)
-                } else {
-                    self.dirty = false;
-                    Task::none()
-                }
+                self.sync_current_canvas(globals);
+                self.request_thumbnail(globals)
             }
             NavigatorDockMessage::ThumbnailUpdated {
                 canvas_id,
@@ -250,12 +231,41 @@ impl Dock for NavigatorDock {
 
     fn subscription(&self, _globals: &Globals) -> Subscription<Self::Message> {
         Subscription::batch([
-            every(Duration::from_secs(1)).map(|_| NavigatorDockMessage::Tick),
+            every(THUMBNAIL_REFRESH_INTERVAL).map(|_| NavigatorDockMessage::SyncCanvas),
             CanvasUpdated::listen_to().map(|event| NavigatorDockMessage::CanvasUpdated(event.id)),
-            CanvasCreated::listen_to().map(|_| NavigatorDockMessage::CanvasContextChanged),
-            CurrentCanvasChanged::listen_to().map(|_| NavigatorDockMessage::CanvasContextChanged),
+            CanvasCreated::listen_to().map(|_| NavigatorDockMessage::SyncCanvas),
+            CurrentCanvasChanged::listen_to().map(|_| NavigatorDockMessage::SyncCanvas),
             CanvasRemoved::listen_to().map(|event| NavigatorDockMessage::CanvasRemoved(event.id)),
         ])
+    }
+}
+
+fn center_canvas(transform: &mut CanvasTransform, target_pixel: Vec2) {
+    let widget_size = transform.widget_bounds.size();
+    if widget_size.x <= 0.0 || widget_size.y <= 0.0 {
+        return;
+    }
+
+    let current_widget_pos = transform.pixel_to_widget.transform_point2(target_pixel);
+    transform.translate(widget_size * 0.5 - current_widget_pos);
+}
+
+fn zoom_canvas(transform: &mut CanvasTransform, factor: f32) {
+    let widget_size = transform.widget_bounds.size();
+    let current_zoom = transform.zoom();
+    if widget_size.x <= 0.0
+        || widget_size.y <= 0.0
+        || current_zoom <= f32::EPSILON
+        || !factor.is_finite()
+        || factor <= 0.0
+    {
+        return;
+    }
+
+    let target_zoom = (current_zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+    let clamped_factor = target_zoom / current_zoom;
+    if (clamped_factor - 1.0).abs() > f32::EPSILON {
+        transform.scale_around(clamped_factor, widget_size * 0.5);
     }
 }
 
@@ -264,7 +274,7 @@ struct Navigator {
     reported_size: UVec2,
     reported_canvas_id: Option<CanvasId>,
     canvas_id: CanvasId,
-    canvas_widget_bounds: Rect,
+    canvas_widget_size: Vec2,
     canvas_pixel_to_widget: Mat3,
     canvas_size: UVec2,
 }
@@ -272,6 +282,58 @@ struct Navigator {
 #[derive(Default)]
 struct NavigatorState {
     dragging: bool,
+}
+
+impl NavigatorState {
+    fn handle_pointer(
+        &mut self,
+        canvas_size: UVec2,
+        pointer_event: &pointer::Event,
+        bounds: Rectangle,
+        cursor: Cursor,
+        shell: &mut Shell<'_, NavigatorDockMessage>,
+    ) {
+        let mut publish_center = |position: Point| {
+            if let Some(thumb) =
+                ThumbnailLayout::fit(canvas_size, Vec2::new(bounds.width, bounds.height))
+            {
+                let local = Vec2::new(position.x - bounds.x, position.y - bounds.y);
+                let target_pixel = thumb.local_to_pixel(local, canvas_size);
+                shell.publish(NavigatorDockMessage::CenterOn(target_pixel));
+            }
+        };
+
+        match pointer_event {
+            pointer::Event::PointerPressed { position, .. } if pointer_event.is_primary_press() => {
+                if bounds.contains(*position) {
+                    self.dragging = true;
+                    publish_center(*position);
+                    shell.capture_event();
+                }
+            }
+            pointer::Event::PointerMoved { position, .. } if self.dragging => {
+                publish_center(*position);
+                shell.capture_event();
+            }
+            pointer::Event::PointerReleased { .. }
+                if pointer_event.is_primary_release() && self.dragging =>
+            {
+                self.dragging = false;
+                shell.capture_event();
+            }
+            pointer::Event::WheelScrolled { delta } if cursor.is_over(bounds) => {
+                let scroll = match delta {
+                    mouse::ScrollDelta::Lines { y, .. } => *y,
+                    mouse::ScrollDelta::Pixels { y, .. } => *y / WHEEL_PIXEL_STEP,
+                };
+                if scroll.abs() > f32::EPSILON {
+                    shell.publish(NavigatorDockMessage::Zoom(ZOOM_BASE.powf(scroll)));
+                    shell.capture_event();
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 impl Widget<NavigatorDockMessage, Theme, Renderer> for Navigator {
@@ -301,7 +363,7 @@ impl Widget<NavigatorDockMessage, Theme, Renderer> for Navigator {
         tree: &mut widget::Tree,
         event: &Event,
         layout: layout::Layout<'_>,
-        _cursor: Cursor,
+        cursor: Cursor,
         _renderer: &Renderer,
         shell: &mut Shell<'_, NavigatorDockMessage>,
         _viewport: &Rectangle,
@@ -317,7 +379,7 @@ impl Widget<NavigatorDockMessage, Theme, Renderer> for Navigator {
         }
 
         if self.reported_canvas_id != Some(self.canvas_id) {
-            shell.publish(NavigatorDockMessage::CanvasSwitched(self.canvas_id));
+            shell.publish(NavigatorDockMessage::SyncCanvas);
         }
 
         let state = tree.state.downcast_mut::<NavigatorState>();
@@ -330,39 +392,8 @@ impl Widget<NavigatorDockMessage, Theme, Renderer> for Navigator {
             return;
         }
 
-        let Event::Pointer(pointer_event) = event else {
-            return;
-        };
-
-        let publish_center = |position: Point, shell: &mut Shell<'_, NavigatorDockMessage>| {
-            if let Some(thumb) =
-                ThumbnailLayout::fit(self.canvas_size, Vec2::new(bounds.width, bounds.height))
-            {
-                let local = Vec2::new(position.x - bounds.x, position.y - bounds.y);
-                let target_pixel = thumb.local_to_pixel(local, self.canvas_size);
-                shell.publish(NavigatorDockMessage::CenterOn(target_pixel));
-            }
-        };
-
-        match pointer_event {
-            pointer::Event::PointerPressed { position, .. } if pointer_event.is_primary_press() => {
-                if bounds.contains(*position) {
-                    state.dragging = true;
-                    publish_center(*position, shell);
-                    shell.capture_event();
-                }
-            }
-            pointer::Event::PointerMoved { position, .. } if state.dragging => {
-                publish_center(*position, shell);
-                shell.capture_event();
-            }
-            pointer::Event::PointerReleased { .. }
-                if pointer_event.is_primary_release() && state.dragging =>
-            {
-                state.dragging = false;
-                shell.capture_event();
-            }
-            _ => {}
+        if let Event::Pointer(pointer_event) = event {
+            state.handle_pointer(self.canvas_size, pointer_event, bounds, cursor, shell);
         }
     }
 
@@ -402,13 +433,6 @@ impl Widget<NavigatorDockMessage, Theme, Renderer> for Navigator {
         };
 
         if let Some(handle) = &self.handle {
-            let thumbnail_bounds = Rectangle {
-                x: bounds.x + thumb.offset.x,
-                y: bounds.y + thumb.offset.y,
-                width: thumb.size.x,
-                height: thumb.size.y,
-            };
-
             image::Renderer::draw_image(
                 renderer,
                 Image {
@@ -418,7 +442,7 @@ impl Widget<NavigatorDockMessage, Theme, Renderer> for Navigator {
                     border_radius: 0.0f32.into(),
                     opacity: 1.0,
                 },
-                thumbnail_bounds,
+                thumb.bounds_in(bounds),
                 bounds,
             );
         }
@@ -437,10 +461,9 @@ impl Widget<NavigatorDockMessage, Theme, Renderer> for Navigator {
                     },
                 );
 
-                if let Some([p0, p1, p2, p3]) = thumb.viewport_quad(
-                    self.canvas_widget_bounds.size(),
-                    self.canvas_pixel_to_widget,
-                ) {
+                if let Some([p0, p1, p2, p3]) =
+                    thumb.viewport_quad(self.canvas_widget_size, self.canvas_pixel_to_widget)
+                {
                     let viewport_path = Path::new(|builder| {
                         builder.move_to(Point::new(p0.x, p0.y));
                         builder.line_to(Point::new(p1.x, p1.y));
@@ -503,6 +526,15 @@ impl ThumbnailLayout {
         })
     }
 
+    fn bounds_in(&self, outer: Rectangle) -> Rectangle {
+        Rectangle {
+            x: outer.x + self.offset.x,
+            y: outer.y + self.offset.y,
+            width: self.size.x,
+            height: self.size.y,
+        }
+    }
+
     fn viewport_quad(
         &self,
         canvas_widget_size: Vec2,
@@ -538,9 +570,10 @@ impl ThumbnailLayout {
 mod tests {
     use std::f32::consts::FRAC_PI_2;
 
-    use bevy_math::{Mat3, UVec2, Vec2};
+    use bevy_math::{Mat3, Rect, UVec2, Vec2};
+    use lapiz_canvas::control::CanvasTransform;
 
-    use super::ThumbnailLayout;
+    use crate::navigator::{MAX_ZOOM, MIN_ZOOM, ThumbnailLayout, center_canvas, zoom_canvas};
 
     #[test]
     fn fit_centers_thumbnail_preserving_aspect_ratio() {
@@ -605,5 +638,53 @@ mod tests {
 
         let bottom_right_clamped = layout.local_to_pixel(Vec2::new(250.0, 190.0), canvas_size);
         assert!((bottom_right_clamped - Vec2::new(2000.0, 1000.0)).length() < 1e-4);
+    }
+
+    #[test]
+    fn center_canvas_places_target_pixel_at_viewport_center() {
+        let mut transform = CanvasTransform {
+            widget_bounds: Rect::from_corners(Vec2::ZERO, Vec2::new(400.0, 200.0)),
+            pixel_to_widget: Mat3::from_scale_angle_translation(
+                Vec2::splat(2.0),
+                FRAC_PI_2,
+                Vec2::new(10.0, 20.0),
+            ),
+            ..Default::default()
+        };
+        let target = Vec2::new(120.0, 80.0);
+
+        center_canvas(&mut transform, target);
+
+        let mapped = transform.pixel_to_widget.transform_point2(target);
+        assert!((mapped - Vec2::new(200.0, 100.0)).length() < 1e-4);
+        assert!((transform.zoom() - 2.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn zoom_canvas_scales_around_viewport_center_and_clamps() {
+        let mut transform = CanvasTransform {
+            widget_bounds: Rect::from_corners(Vec2::ZERO, Vec2::new(400.0, 200.0)),
+            pixel_to_widget: Mat3::IDENTITY,
+            ..Default::default()
+        };
+        let center_pixel_before = transform
+            .pixel_to_widget
+            .inverse()
+            .transform_point2(Vec2::new(200.0, 100.0));
+
+        zoom_canvas(&mut transform, 2.0);
+
+        let center_pixel_after = transform
+            .pixel_to_widget
+            .inverse()
+            .transform_point2(Vec2::new(200.0, 100.0));
+        assert!((transform.zoom() - 2.0).abs() < 1e-5);
+        assert!((center_pixel_before - center_pixel_after).length() < 1e-4);
+
+        zoom_canvas(&mut transform, 1000.0);
+        assert!((transform.zoom() - MAX_ZOOM).abs() < 1e-4);
+
+        zoom_canvas(&mut transform, 1e-6);
+        assert!((transform.zoom() - MIN_ZOOM).abs() < 1e-4);
     }
 }
