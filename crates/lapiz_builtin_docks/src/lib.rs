@@ -3,6 +3,7 @@ pub mod canvas;
 pub mod color_selector;
 pub mod history;
 pub mod layers;
+pub mod navigator;
 pub mod recent_files;
 pub mod tool_box;
 pub mod tool_options;
@@ -14,7 +15,7 @@ use lapiz_runtime::{Runtime, plugin::Plugin};
 
 use crate::{
     brush_preset::BrushPresetDock, color_selector::ColorSelectorDock, history::HistoryDock,
-    layers::LayersDock, recent_files::LandingDock, tool_box::ToolBoxDock,
+    layers::LayersDock, navigator::NavigatorDock, recent_files::LandingDock, tool_box::ToolBoxDock,
     tool_options::ToolOptionsDock,
 };
 
@@ -41,6 +42,7 @@ impl Plugin for BuiltinDocksPlugin {
         registry.register(LayersDock::default());
         registry.register(ToolBoxDock::new());
         registry.register(HistoryDock::default());
+        registry.register(NavigatorDock::default());
 
         app.add_global_instance(registry);
     }

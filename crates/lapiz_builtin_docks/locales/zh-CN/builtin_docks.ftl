@@ -25,3 +25,4 @@ canvas_dock = 画布 { $name }
 recent_files_dock = 最近文件
 canvas_dock_untitled = 未命名画布
 history_dock = 历史
+navigator_dock = 导航器

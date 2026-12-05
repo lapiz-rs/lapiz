@@ -26,3 +26,4 @@ canvas_dock = Canvas { $name }
 recent_files_dock = Recent Files
 canvas_dock_untitled = Untitled
 history_dock = History
+navigator_dock = Navigator

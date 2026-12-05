@@ -3329,6 +3329,7 @@ dependencies = [
  "bevy_math",
  "iced_core",
  "iced_futures",
+ "iced_graphics",
  "iced_runtime",
  "image",
  "lapiz_assets",
