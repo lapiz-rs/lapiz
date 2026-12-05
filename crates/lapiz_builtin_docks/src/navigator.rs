@@ -7,9 +7,12 @@ use iced_core::{
     Widget,
     image::{self, FilterMethod, Handle},
     layout::{self, Limits},
-    pointer::mouse::Cursor,
+    pointer::{
+        self,
+        mouse::{self, Cursor},
+    },
     renderer,
-    widget::{self, Void},
+    widget::{self, Void, tree},
     window,
 };
 use iced_futures::{Subscription, backend::default::time::every};
@@ -81,6 +84,7 @@ impl NavigatorDock {
 pub enum NavigatorDockMessage {
     Tick,
     Resized(UVec2),
+    CenterOn(Vec2),
     CanvasSwitched(CanvasId),
     CanvasContextChanged,
     CanvasUpdated(CanvasId),
@@ -146,6 +150,23 @@ impl Dock for NavigatorDock {
                 self.size = size;
                 self.dirty = true;
                 self.request_thumbnail(globals)
+            }
+            NavigatorDockMessage::CenterOn(target_pixel) => {
+                if let Some(canvas) = globals.current_canvas_mut() {
+                    let widget_size = canvas.transform.widget_bounds.size();
+                    if widget_size.x > 0.0 && widget_size.y > 0.0 {
+                        let widget_center = widget_size * 0.5;
+                        let current_widget_pos = canvas
+                            .transform
+                            .pixel_to_widget
+                            .transform_point2(target_pixel);
+                        canvas
+                            .transform
+                            .translate(widget_center - current_widget_pos);
+                    }
+                }
+
+                Task::none()
             }
             NavigatorDockMessage::CanvasSwitched(canvas_id) => {
                 if self.canvas_id == Some(canvas_id) {
@@ -248,7 +269,20 @@ struct Navigator {
     canvas_size: UVec2,
 }
 
+#[derive(Default)]
+struct NavigatorState {
+    dragging: bool,
+}
+
 impl Widget<NavigatorDockMessage, Theme, Renderer> for Navigator {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<NavigatorState>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(NavigatorState::default())
+    }
+
     fn size(&self) -> Size<Length> {
         Size::new(Length::Fill, Length::Fill)
     }
@@ -264,8 +298,8 @@ impl Widget<NavigatorDockMessage, Theme, Renderer> for Navigator {
 
     fn update(
         &mut self,
-        _tree: &mut widget::Tree,
-        _event: &Event,
+        tree: &mut widget::Tree,
+        event: &Event,
         layout: layout::Layout<'_>,
         _cursor: Cursor,
         _renderer: &Renderer,
@@ -284,6 +318,69 @@ impl Widget<NavigatorDockMessage, Theme, Renderer> for Navigator {
 
         if self.reported_canvas_id != Some(self.canvas_id) {
             shell.publish(NavigatorDockMessage::CanvasSwitched(self.canvas_id));
+        }
+
+        let state = tree.state.downcast_mut::<NavigatorState>();
+        if matches!(event, Event::Window(window::Event::Unfocused)) {
+            state.dragging = false;
+            return;
+        }
+
+        if !state.dragging && shell.is_event_captured() {
+            return;
+        }
+
+        let Event::Pointer(pointer_event) = event else {
+            return;
+        };
+
+        let publish_center = |position: Point, shell: &mut Shell<'_, NavigatorDockMessage>| {
+            if let Some(thumb) =
+                ThumbnailLayout::fit(self.canvas_size, Vec2::new(bounds.width, bounds.height))
+            {
+                let local = Vec2::new(position.x - bounds.x, position.y - bounds.y);
+                let target_pixel = thumb.local_to_pixel(local, self.canvas_size);
+                shell.publish(NavigatorDockMessage::CenterOn(target_pixel));
+            }
+        };
+
+        match pointer_event {
+            pointer::Event::PointerPressed { position, .. } if pointer_event.is_primary_press() => {
+                if bounds.contains(*position) {
+                    state.dragging = true;
+                    publish_center(*position, shell);
+                    shell.capture_event();
+                }
+            }
+            pointer::Event::PointerMoved { position, .. } if state.dragging => {
+                publish_center(*position, shell);
+                shell.capture_event();
+            }
+            pointer::Event::PointerReleased { .. }
+                if pointer_event.is_primary_release() && state.dragging =>
+            {
+                state.dragging = false;
+                shell.capture_event();
+            }
+            _ => {}
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &widget::Tree,
+        layout: layout::Layout<'_>,
+        cursor: Cursor,
+        _viewport: &Rectangle,
+        _renderer: &Renderer,
+    ) -> mouse::Interaction {
+        let state = tree.state.downcast_ref::<NavigatorState>();
+        if state.dragging {
+            mouse::Interaction::Grabbing
+        } else if cursor.is_over(layout.bounds()) {
+            mouse::Interaction::Grab
+        } else {
+            mouse::Interaction::None
         }
     }
 
@@ -431,6 +528,10 @@ impl ThumbnailLayout {
             self.offset + pixel * self.scale
         }))
     }
+
+    fn local_to_pixel(&self, local: Vec2, canvas_size: UVec2) -> Vec2 {
+        ((local - self.offset) / self.scale).clamp(Vec2::ZERO, canvas_size.as_vec2())
+    }
 }
 
 #[cfg(test)]
@@ -488,5 +589,21 @@ mod tests {
         assert!((quad[1] - Vec2::new(0.0, -20.0)).length() < 1e-4);
         assert!((quad[2] - Vec2::new(10.0, -20.0)).length() < 1e-4);
         assert!((quad[3] - Vec2::new(10.0, 0.0)).length() < 1e-4);
+    }
+
+    #[test]
+    fn local_to_pixel_maps_and_clamps_to_canvas_bounds() {
+        let canvas_size = UVec2::new(2000, 1000);
+        let layout = ThumbnailLayout::fit(canvas_size, Vec2::new(200.0, 200.0))
+            .expect("layout should be valid");
+
+        let center = layout.local_to_pixel(Vec2::new(100.0, 100.0), canvas_size);
+        assert!((center - Vec2::new(1000.0, 500.0)).length() < 1e-4);
+
+        let top_left_clamped = layout.local_to_pixel(Vec2::new(-50.0, 10.0), canvas_size);
+        assert!((top_left_clamped - Vec2::ZERO).length() < 1e-4);
+
+        let bottom_right_clamped = layout.local_to_pixel(Vec2::new(250.0, 190.0), canvas_size);
+        assert!((bottom_right_clamped - Vec2::new(2000.0, 1000.0)).length() < 1e-4);
     }
 }
