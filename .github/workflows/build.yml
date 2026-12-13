@@ -109,7 +109,7 @@ jobs:
 
       - run: just setup-format
 
-      - uses: tombi-toml/setup-tombi@7417bd6e820cf0d4f89d77b48d13ba5d060435bf # v1.11.3
+      - uses: tombi-toml/setup-tombi@8b065414db3c89093b6300c6910167ffe30cd621 # v1.12.0
 
       - run: just check-fmt
 
