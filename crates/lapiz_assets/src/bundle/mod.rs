@@ -140,22 +140,26 @@ impl AssetBundleCache {
             .ok_or_else(|| anyhow!("Asset path not found for asset ID: {id}"))?;
         let serializer = self.serializers.get_for_path(path)?;
 
-        // TODO: Prevent adding new assets to readonly bundles.
-        // Adding new assets to non-readonly bundles.
-        if !self.bundle.is_readonly() && revision == 0 {
+        if revision == 0 {
+            anyhow::ensure!(
+                !self.bundle.is_readonly(),
+                "Cannot add new asset '{}' to readonly bundle '{}'",
+                path.display(),
+                self.metadata.name,
+            );
             self.bundle.add(path, asset.as_ref(), serializer.as_ref())?;
-            Ok(path.clone())
-        } else {
-            // Even non readonly bundles store modified assets in xxx.modified folders.
-            write_modified_asset(
-                &self.assets_root,
-                path,
-                &self.metadata.bundle_id,
-                asset.as_ref(),
-                revision,
-                serializer.as_ref(),
-            )
+            return Ok(path.clone());
         }
+
+        // Even non readonly bundles store modified assets in xxx.modified folders.
+        write_modified_asset(
+            &self.assets_root,
+            path,
+            &self.metadata.bundle_id,
+            asset.as_ref(),
+            revision,
+            serializer.as_ref(),
+        )
     }
 
     pub fn is_readonly(&self) -> bool {
@@ -814,6 +818,90 @@ mod tests {
         fn write_tagged_tags(&self, _: &Path, _: &TaggedTags) -> Result<()> {
             Err(anyhow!("readonly"))
         }
+    }
+
+    #[derive(Debug, serde::Serialize, serde::Deserialize)]
+    struct TestAsset;
+
+    impl crate::asset::Asset for TestAsset {
+        const TYPE_NAME: &'static str = "bundle_test_asset";
+    }
+
+    #[derive(Default)]
+    struct TestAssetSerializer;
+
+    impl crate::loader::AssetSerializer for TestAssetSerializer {
+        type Asset = TestAsset;
+
+        fn file_extension() -> &'static str {
+            "bundletest"
+        }
+
+        fn read(
+            &self,
+            _relative_path: &Path,
+            _reader: &mut dyn std::io::Read,
+        ) -> Result<Self::Asset> {
+            Ok(TestAsset)
+        }
+
+        fn write(&self, _asset: &Self::Asset, writer: &mut dyn std::io::Write) -> Result<()> {
+            writer.write_all(b"asset")?;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn readonly_bundle_rejects_new_asset_and_allows_modified_revision() -> Result<()> {
+        let root = env::temp_dir().join(format!("lapiz-readonly-new-asset-{}", Uuid::new_v4()));
+        let bundle_id = BundleId::new(Uuid::from_u128(1));
+        let asset_id = UntypedAssetId::new(Uuid::from_u128(2));
+        let asset_path = PathBuf::from("brushes/new.bundletest");
+        let bundle = Arc::new(ReadonlyBundle {
+            id: bundle_id,
+            asset_id,
+            asset_path: asset_path.clone(),
+            tag_id: TagId::new(Uuid::from_u128(3)),
+            tagged_assets: TaggedAssets {
+                assets: IndexSet::from([asset_id]),
+            },
+        });
+        let mut serializers = AssetSerializerRegistry::default();
+        serializers.register::<TestAssetSerializer>();
+        let cache = AssetBundleCache::new(
+            root.clone(),
+            BundleSnapshot {
+                bundle,
+                metadata: AssetBundleMetadata {
+                    bundle_id,
+                    name: "readonly".to_string(),
+                    last_modified: Utc::now(),
+                },
+                manifest: BundleManifest {
+                    assets: BTreeMap::from([(asset_id, asset_path.clone())]),
+                    tags: BTreeMap::new(),
+                },
+                assets: Vec::new(),
+                tags: Vec::new(),
+                tag_children: HashMap::new(),
+                tagged_assets: HashMap::new(),
+            },
+            Arc::new(serializers),
+        );
+        cache.update_asset(asset_id, Arc::new(TestAsset))?;
+
+        let err = cache.write_asset(&asset_id, 0).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "Cannot add new asset 'brushes/new.bundletest' to readonly bundle 'readonly'"
+        );
+        assert_eq!(
+            cache.write_asset(&asset_id, 1)?,
+            PathBuf::from("brushes/new.rev1.bundletest")
+        );
+
+        fs::remove_dir_all(root)?;
+        Ok(())
     }
 
     #[test]
